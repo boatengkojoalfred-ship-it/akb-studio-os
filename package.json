@@ -1,0 +1,103 @@
+{
+  "name": "akb-studio-os",
+  "productName": "AKB Studio",
+  "version": "1.0.0",
+  "description": "All-in-One Studio OS & Multi-Profile Browser for Creatives and Entrepreneurs",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "electron .",
+    "dev:vite": "vite",
+    "build:vite": "vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "npm run build:vite && npm run build:electron",
+    "dist": "npm run build && electron-builder --mac --x64",
+    "dist:dir": "npm run build && electron-builder --mac --x64 --dir",
+    "dist:win": "npm run build && electron-builder --win --x64 --config.directories.output=release-win",
+    "install:app": "./Build-AKB-Studio.command",
+    "start": "electron ."
+  },
+  "build": {
+    "appId": "com.akbstudio.os",
+    "productName": "AKB Studio",
+    "directories": {
+      "output": "dist-app"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "*"
+        ]
+      }
+    ],
+    "mac": {
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "AKB Studio requires camera access for video calls, WhatsApp Web, and photo capture.",
+        "NSMicrophoneUsageDescription": "AKB Studio requires microphone access for voice dictation and audio recording."
+      }
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AKB Studio"
+    }
+  },
+  "dependencies": {
+    "lucide-react": "^1.82.0",
+    "pdf-lib": "^1.17.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.19",
+    "electron": "^31.3.1",
+    "electron-builder": "^24.13.3",
+    "playwright": "^1.65.1",
+    "postcss": "^8.4.38",
+    "tailwindcss": "^3.4.4",
+    "typescript": "^5.4.5",
+    "vite": "^5.3.1"
+  }
+}

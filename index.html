@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" style="background-color: #061311;">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AKB Studio</title>
+    <script>
+      // Browser safety fallback for process / env references
+      window.process = window.process || { env: {} };
+    </script>
+    <!-- Prevent drag on window top for macOS titlebar dragging -->
+    <style>
+      html, body {
+        background-color: #061311 !important;
+      }
+      .app-drag {
+        -webkit-app-region: drag;
+      }
+      .app-no-drag {
+        -webkit-app-region: no-drag;
+      }
+      /* Custom thin scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(100, 116, 139, 0.2);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(100, 116, 139, 0.4);
+      }
+    </style>
+  </head>
+  <body class="bg-studio-light dark:bg-studio-dark text-slate-800 dark:text-slate-100 select-none overflow-hidden m-0 p-0 font-sans antialiased" style="background-color: #061311;">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

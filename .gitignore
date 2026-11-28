@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-app/
+dist-electron/
+release-win/
+.DS_Store
+*.log
+bin/
+release/
