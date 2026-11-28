@@ -58,6 +58,10 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
   const [uploadTargetId, setUploadTargetId] = useState<string>('hero-portrait');
   const [syncingProfileId, setSyncingProfileId] = useState<string | null>(null);
   const [syncedProfileId, setSyncedProfileId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<{
+    type: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [detectedChromeProfiles, setDetectedChromeProfiles] = useState<
@@ -122,10 +126,15 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
     }
 
     if (norm.includes('boateng') || norm.includes('alfred')) {
-      return 'Profile 19';
+      const p19 = detectedChromeProfiles.find((cp) => cp.folder === 'Profile 19');
+      if (p19) return 'Profile 19';
     }
     if (norm.includes('faith') || norm.includes('hospital')) {
-      return 'Profile 21';
+      const p21 = detectedChromeProfiles.find((cp) => cp.folder === 'Profile 21');
+      if (p21) return 'Profile 21';
+    }
+    if (detectedChromeProfiles.length > 0) {
+      return detectedChromeProfiles[0].folder;
     }
     return 'Default';
   };
@@ -139,23 +148,59 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
 
   const handleSyncFromChrome = async (p: Profile, targetFolder?: string) => {
     setSyncingProfileId(p.id);
+    const folder = targetFolder || getTargetChromeFolder(p);
+    setSyncStatus({
+      type: 'info',
+      message: `Syncing session from ${folder}...`,
+    });
+
     try {
-      const folder = targetFolder || getTargetChromeFolder(p);
+      if (detectedChromeProfiles.length === 0) {
+        setSyncStatus({
+          type: 'error',
+          message: 'No Chrome or Edge browser profiles found on this machine.',
+        });
+        return;
+      }
+
       if (window.akbStudio?.syncChromeSession) {
         const res = await window.akbStudio.syncChromeSession(p.id, folder);
-        if (res?.success) {
+        if (res?.success && (res.count ?? 0) > 0) {
           if (onUpdateProfile) {
             await onUpdateProfile(p.id, { isSignedIn: true });
           }
           setSyncedProfileId(p.id);
           setTimeout(() => setSyncedProfileId(null), 3500);
+          const profLabel = res.chromeProfile?.displayName || res.chromeProfile?.name || folder;
+          setSyncStatus({
+            type: 'success',
+            message: `Synced ${res.count} session cookies from ${profLabel} — opening Gmail...`,
+          });
           if (p.id === activeProfile.id && onSignInGmail) {
             onSignInGmail(p);
           }
+        } else {
+          const profLabel = res?.chromeProfile?.displayName || res?.chromeProfile?.name || folder;
+          const errMsg =
+            res?.message ||
+            `No active session cookies found in ${profLabel}. Please log into Google in your browser first.`;
+          setSyncStatus({
+            type: 'error',
+            message: errMsg,
+          });
         }
+      } else {
+        setSyncStatus({
+          type: 'error',
+          message: 'Browser session sync is not available in this environment.',
+        });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error syncing Chrome session:', err);
+      setSyncStatus({
+        type: 'error',
+        message: err?.message || 'Failed to sync session from browser profile.',
+      });
     } finally {
       setSyncingProfileId(null);
     }
@@ -336,11 +381,11 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
               value={getTargetChromeFolder(activeProfile)}
               onChange={(e) => handleSelectChromeFolder(activeProfile.id, e.target.value)}
               className="px-2 py-1.5 rounded-xl text-xs font-medium bg-white/90 dark:bg-studio-dark/90 border border-emerald-500/30 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-studio-emerald max-w-[130px] truncate cursor-pointer shadow-sm"
-              title="Pick Chrome profile to sync session from"
+              title="Pick Chrome or Edge profile to sync session from"
             >
               {detectedChromeProfiles.map((cp) => (
                 <option key={cp.folder} value={cp.folder} className="bg-white dark:bg-studio-cardDark text-slate-800 dark:text-slate-100">
-                  {cp.name ? `${cp.name} (${cp.folder})` : cp.displayName || cp.folder}
+                  {cp.displayName || (cp.name && cp.name !== cp.folder ? `${cp.name} (${cp.folder})` : cp.folder)}
                 </option>
               ))}
             </select>
@@ -357,6 +402,28 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
               <Globe className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Inline Status Message */}
+          {syncStatus && (
+            <div
+              className={`mt-2.5 px-3 py-1.5 rounded-xl text-[11px] leading-tight flex items-start gap-1.5 border animate-in fade-in duration-150 ${
+                syncStatus.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                  : syncStatus.type === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-slate-100 dark:bg-studio-dark/80 border-slate-200 dark:border-studio-borderDark text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {syncStatus.type === 'success' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+              ) : syncStatus.type === 'error' ? (
+                <X className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+              ) : (
+                <RotateCw className="w-3.5 h-3.5 text-studio-emerald animate-spin shrink-0 mt-0.5" />
+              )}
+              <span className="flex-1 break-words">{syncStatus.message}</span>
+            </div>
+          )}
         </div>
 
         {/* Profiles List */}
@@ -607,11 +674,11 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
                               }}
                               onClick={(e) => e.stopPropagation()}
                               className="text-[10px] py-0.5 px-1 rounded-md bg-white dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-studio-emerald max-w-[100px] truncate cursor-pointer shadow-sm"
-                              title="Pick Chrome profile to sync from"
+                              title="Pick Chrome or Edge profile to sync from"
                             >
                               {detectedChromeProfiles.map((cp) => (
                                 <option key={cp.folder} value={cp.folder} className="bg-white dark:bg-studio-cardDark text-slate-800 dark:text-slate-100">
-                                  {cp.name ? `${cp.name} (${cp.folder})` : cp.displayName || cp.folder}
+                                  {cp.displayName || (cp.name && cp.name !== cp.folder ? `${cp.name} (${cp.folder})` : cp.folder)}
                                 </option>
                               ))}
                             </select>
