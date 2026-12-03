@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { Profile, TabInfo, DownloadProgress, AppSettings, ViewBounds } from './types';
 
 // Remove navigator.webdriver
@@ -36,6 +36,9 @@ export const api = {
     ipcRenderer.invoke('update-social-account', { id, updates }),
   deleteSocialAccount: (id: string) => ipcRenderer.invoke('delete-social-account', id),
   activateSocialAccount: (id: string) => ipcRenderer.invoke('activate-social-account', id),
+  whatsappObserverEvent: (payload: any): void => {
+    ipcRenderer.send('whatsapp-observer-event', payload);
+  },
   setDrawerOpen: (isOpen: boolean) => ipcRenderer.invoke('set-drawer-open', isOpen),
   setShieldOpen: (isOpen: boolean) => ipcRenderer.invoke('set-shield-open', isOpen),
   setBookmarksVisible: (visible: boolean) => ipcRenderer.invoke('set-bookmarks-visible', visible),
@@ -123,6 +126,143 @@ export const api = {
   deleteVaultCredential: (id: string): Promise<boolean> =>
     ipcRenderer.invoke('delete-vault-credential', id),
 
+  // Android Mirror (scrcpy)
+  checkScrcpy: (): Promise<{ installed: boolean; path?: string }> =>
+    ipcRenderer.invoke('check-scrcpy'),
+  launchScrcpy: (options?: { audioMode?: 'output' | 'voice-call' | 'mute'; docked?: boolean; viewportBounds?: { x: number; y: number; width: number; height: number } | null; borderless?: boolean }): Promise<{
+    launched: boolean;
+    pid?: number;
+    message?: string;
+    mode?: 'output' | 'voice-call' | 'mute';
+    fallback?: boolean;
+    docked?: boolean;
+    borderless?: boolean;
+    ok?: boolean;
+    started?: boolean;
+  }> => ipcRenderer.invoke('launch-scrcpy', options),
+  stopScrcpy: (): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke('stop-scrcpy'),
+  setScrcpyVisible: (visible: boolean): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke('set-scrcpy-visible', visible),
+  reportScrcpyViewport: (bounds: { x: number; y: number; width: number; height: number } | null): void => {
+    ipcRenderer.send('report-scrcpy-viewport', bounds);
+  },
+  scrcpySnapViewport: (): Promise<{ success: boolean; accessibilityTrusted?: boolean; hint?: string }> => ipcRenderer.invoke('scrcpy-snap-viewport'),
+  githubReleaseSearch: (query: string): Promise<{ success: boolean; message?: string; items: any[] }> =>
+    ipcRenderer.invoke('github-release-search', query),
+  githubReleaseInstallApk: (payload: { downloadUrl: string; filename: string }): Promise<{ success: boolean; message: string }> =>
+    ipcRenderer.invoke('github-release-install-apk', payload),
+  scrcpyControl: (action: string): Promise<{ success: boolean; message?: string }> =>
+    ipcRenderer.invoke('scrcpy-control', action),
+  installScrcpy: (): Promise<{ success: boolean; message: string }> =>
+    ipcRenderer.invoke('install-scrcpy'),
+  androidMirrorInfo: (): Promise<{ width: number; height: number }> =>
+    ipcRenderer.invoke('android-mirror-info'),
+  androidMirrorTap: (payload: { x: number; y: number }): Promise<{ success: boolean; message?: string }> =>
+    ipcRenderer.invoke('android-mirror-tap', payload),
+  androidMirrorSwipe: (payload: { x1: number; y1: number; x2: number; y2: number; duration: number }): Promise<{ success: boolean; message?: string }> =>
+    ipcRenderer.invoke('android-mirror-swipe', payload),
+  androidMirrorText: (text: string): Promise<{ success: boolean; message?: string }> =>
+    ipcRenderer.invoke('android-mirror-text', text),
+  onAndroidMirrorFrame: (callback: (frame: ArrayBuffer) => void) => {
+    const sub = (_: any, frame: ArrayBuffer) => callback(frame);
+    ipcRenderer.on('android-mirror-frame', sub);
+    return () => ipcRenderer.removeListener('android-mirror-frame', sub);
+  },
+  androidMirrorSetActive: (active: boolean): Promise<{ success: boolean }> => ipcRenderer.invoke('android-mirror-set-active', active),
+  onAndroidMirrorError: (callback: (message: string) => void) => {
+    const sub = (_: any, message: string) => callback(message);
+    ipcRenderer.on('android-mirror-error', sub);
+    return () => ipcRenderer.removeListener('android-mirror-error', sub);
+  },
+  probeStudioUrl: (targetUrl: string): Promise<{ active: boolean }> =>
+    ipcRenderer.invoke('probe-studio-url', targetUrl),
+
+  launchStudioTool: (options: { id: string; url?: string; title?: string }): Promise<{
+    success: boolean;
+    action?: 'app' | 'tab' | 'external' | 'error';
+    kind?: 'native' | 'web' | 'install';
+    url?: string;
+    path?: string;
+    message?: string;
+  }> => ipcRenderer.invoke('launch-studio-tool', options),
+  launchNativeApp: (appName: string): Promise<{ success: boolean; path?: string; message?: string }> =>
+    ipcRenderer.invoke('launch-native-app', appName),
+
+  // Studio Capture
+  getCaptureSources: (): Promise<Array<{ id: string; name: string; thumbnail: string; appIcon: string | null }>> =>
+    ipcRenderer.invoke('get-capture-sources'),
+  saveScreenshot: (dataUrl: string, filename?: string): Promise<{ success: boolean; path?: string; error?: string }> =>
+    ipcRenderer.invoke('save-screenshot', { dataUrl, filename }),
+  saveRecording: (buffer: ArrayBuffer, filename?: string): Promise<{ success: boolean; path?: string; error?: string }> =>
+    ipcRenderer.invoke('save-recording', { buffer, filename }),
+  openCapturesFolder: (): Promise<void> =>
+    ipcRenderer.invoke('open-captures-folder'),
+
+  // Media Toolkit
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
+  mediaToolkitPickFile: (): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('media-toolkit-pick-file'),
+  mediaToolkitThumbnail: (inputPath: string): Promise<{
+    success: boolean;
+    thumbnail?: string;
+    duration?: string;
+    durationSeconds?: number;
+    hasAudio?: boolean;
+    width?: number;
+    height?: number;
+    error?: string;
+  }> => ipcRenderer.invoke('media-toolkit-thumbnail', inputPath),
+  mediaToolkitProcess: (opts: {
+    inputPath: string;
+    operation:
+      | 'trim'
+      | 'compress'
+      | 'crop'
+      | 'extract-audio'
+      | 'multi-cut-join'
+      | 'shrink'
+      | 'crop-social'
+      | 'speed'
+      | 'rotate-flip'
+      | 'audio-mixer'
+      | 'still';
+    trimStart?: string;
+    trimEnd?: string;
+    quality?: '1080p' | '720p' | '480p';
+    outputName?: string;
+    segments?: Array<{ start: number; end: number }>;
+    duration?: number;
+    hasAudio?: boolean;
+    cropMode?: 'center' | 'top' | 'bottom' | 'titlebar';
+    titleText?: string;
+    speed?: number;
+    rotation?: 0 | 90 | 180 | 270;
+    flip?: 'none' | 'horizontal' | 'vertical';
+    volume?: number;
+    fadeIn?: number;
+    fadeOut?: number;
+    stillFormat?: 'png' | 'gif';
+    stillTime?: string;
+    fps?: number;
+  }): Promise<{ success: boolean; path?: string; error?: string }> =>
+    ipcRenderer.invoke('media-toolkit-process', opts),
+  mediaToolkitOpenOutput: (filePath: string): Promise<void> =>
+    ipcRenderer.invoke('media-toolkit-open-output', filePath),
+  mediaToolkitOpenFolder: (): Promise<void> =>
+    ipcRenderer.invoke('media-toolkit-open-folder'),
+  onMediaToolkitProgress: (callback: (data: { time: string }) => void) => {
+    const sub = (_: any, data: { time: string }) => callback(data);
+    ipcRenderer.on('media-toolkit-progress', sub);
+    return () => ipcRenderer.removeListener('media-toolkit-progress', sub);
+  },
+
   // Event Listeners
   onAdBlockCountUpdated: (callback: (data: { profileId: string; count: number }) => void) => {
     const sub = (_: any, data: { profileId: string; count: number }) => callback(data);
@@ -185,6 +325,21 @@ export const api = {
     const sub = (_: any, accountId: string | null) => callback(accountId);
     ipcRenderer.on('active-social-account-changed', sub);
     return () => ipcRenderer.removeListener('active-social-account-changed', sub);
+  },
+  onScrcpyStatusUpdated: (callback: (data: { note: string; mode: 'output' | 'voice-call' | 'mute'; fallback: boolean }) => void) => {
+    const sub = (_: any, data: { note: string; mode: 'output' | 'voice-call' | 'mute'; fallback: boolean }) => callback(data);
+    ipcRenderer.on('scrcpy-status-updated', sub);
+    return () => ipcRenderer.removeListener('scrcpy-status-updated', sub);
+  },
+  onChatNotificationPopup: (callback: (data: { accountId: string | null; accountName: string; sender: string; text: string; timestamp: number; title: string; body: string; url?: string }) => void) => {
+    const sub = (_: any, data: any) => callback(data);
+    ipcRenderer.on('chat-notification-popup', sub);
+    return () => ipcRenderer.removeListener('chat-notification-popup', sub);
+  },
+  onFocusAccount: (callback: (data: { accountId: string | null }) => void) => {
+    const sub = (_: any, data: { accountId: string | null }) => callback(data);
+    ipcRenderer.on('focus-account', sub);
+    return () => ipcRenderer.removeListener('focus-account', sub);
   },
 };
 

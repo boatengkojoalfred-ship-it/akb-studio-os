@@ -13,9 +13,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { mergePdfFiles, splitPdfFile, imagesToPdf, getPdfPageCount, downloadBlob } from '../utils/pdf';
+import { compressImageToExactKB, formatBytes, CompressResult } from '../utils/image';
 
 export const OfflinePdfSuite: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'merge' | 'split' | 'images' | 'compress'>('merge');
+  const [activeTab, setActiveTab] = useState<'merge' | 'split' | 'images' | 'compress' | 'jpg-to-pdf'>('merge');
 
   // Merge state
   const [mergeFiles, setMergeFiles] = useState<Array<{ name: string; buffer: ArrayBuffer; size: number }>>([]);
@@ -30,9 +31,24 @@ export const OfflinePdfSuite: React.FC = () => {
   const [imageFiles, setImageFiles] = useState<Array<{ name: string; buffer: ArrayBuffer; mimeType: string; preview: string }>>([]);
   const [isConvertingImages, setIsConvertingImages] = useState(false);
 
+  // Exact-KB image compression state
+  const [compressFile, setCompressFile] = useState<File | null>(null);
+  const [compressPreview, setCompressPreview] = useState('');
+  const [targetKB, setTargetKB] = useState('200');
+  const [compressFormat, setCompressFormat] = useState<'jpeg' | 'webp'>('jpeg');
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [compressResult, setCompressResult] = useState<CompressResult | null>(null);
+  const [compressError, setCompressError] = useState('');
+
+  // JPG → PDF state
+  const [jpgFiles, setJpgFiles] = useState<Array<{ name: string; buffer: ArrayBuffer; mimeType: string; preview: string }>>([]);
+  const [isConvertingJpg, setIsConvertingJpg] = useState(false);
+
   const mergeInputRef = useRef<HTMLInputElement>(null);
   const splitInputRef = useRef<HTMLInputElement>(null);
   const imagesInputRef = useRef<HTMLInputElement>(null);
+  const compressInputRef = useRef<HTMLInputElement>(null);
+  const jpgInputRef = useRef<HTMLInputElement>(null);
 
   // Handle Merge file addition
   const handleMergeFilesAdded = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -131,6 +147,79 @@ export const OfflinePdfSuite: React.FC = () => {
     }
   };
 
+  const downloadFile = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // Handle Exact-KB compression
+  const handleCompressFileAdded = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (compressPreview) URL.revokeObjectURL(compressPreview);
+    setCompressFile(file);
+    setCompressPreview(URL.createObjectURL(file));
+    setCompressResult(null);
+    setCompressError('');
+  };
+
+  const handleRunCompress = async () => {
+    if (!compressFile) return;
+    setIsCompressing(true);
+    setCompressError('');
+    setCompressResult(null);
+    try {
+      const result = await compressImageToExactKB(compressFile, Number(targetKB), compressFormat);
+      setCompressResult(result);
+      const ext = compressFormat === 'webp' ? 'webp' : 'jpg';
+      const base = compressFile.name.replace(/\.[^.]+$/, '');
+      downloadFile(result.blob, `${base}-${targetKB}kb.${ext}`);
+    } catch (err: any) {
+      const message = err?.message || 'Compression failed.';
+      setCompressError(message);
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
+  // Handle JPG → PDF
+  const handleJpgFilesAdded = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+    const newItems: Array<{ name: string; buffer: ArrayBuffer; mimeType: string; preview: string }> = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (!/jpeg|jpg/i.test(f.type)) continue;
+      newItems.push({
+        name: f.name,
+        buffer: await f.arrayBuffer(),
+        mimeType: f.type,
+        preview: URL.createObjectURL(f),
+      });
+    }
+    setJpgFiles((prev) => [...prev, ...newItems]);
+  };
+
+  const handleRunJpgToPdf = async () => {
+    if (jpgFiles.length === 0) return;
+    setIsConvertingJpg(true);
+    try {
+      const pdfBytes = await imagesToPdf(jpgFiles);
+      downloadBlob(pdfBytes, 'AKB_Studio_JPG_Collection.pdf');
+    } catch (err) {
+      console.error('JPG to PDF error:', err);
+      alert('Failed to convert JPG images to PDF.');
+    } finally {
+      setIsConvertingJpg(false);
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto p-8 select-text">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -160,6 +249,8 @@ export const OfflinePdfSuite: React.FC = () => {
             { id: 'merge', label: 'Merge PDFs', icon: Files },
             { id: 'split', label: 'Split / Extract Pages', icon: Scissors },
             { id: 'images', label: 'Images to PDF', icon: ImageIcon },
+            { id: 'compress', label: 'Image → Exact KB', icon: Minimize2 },
+            { id: 'jpg-to-pdf', label: 'JPG to PDF', icon: FileText },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -346,6 +437,157 @@ export const OfflinePdfSuite: React.FC = () => {
                 >
                   <Download className="w-4 h-4" />
                   <span>{isConvertingImages ? 'Compiling PDF...' : `Convert ${imageFiles.length} Images to PDF`}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* IMAGE → EXACT KB TAB */}
+        {activeTab === 'compress' && (
+          <div className="rounded-3xl bg-white dark:bg-studio-cardDark border border-slate-200 dark:border-studio-borderDark p-6 shadow-md space-y-4">
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-studio-emerald/10 border border-studio-emerald/20">
+              <Minimize2 className="w-5 h-5 text-studio-emerald shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Offline exact-size image compressor</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Repeatedly encodes locally in your browser until the file fits your target size — no uploads, no network.
+                </p>
+              </div>
+            </div>
+
+            <div
+              onClick={() => compressInputRef.current?.click()}
+              className="border-2 border-dashed border-slate-300 dark:border-studio-borderDark hover:border-studio-emerald dark:hover:border-studio-emerald rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer bg-slate-50/50 dark:bg-studio-dark/50 transition-colors"
+            >
+              <ImageIcon className="w-10 h-10 text-studio-emerald mb-2" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                {compressFile ? compressFile.name : 'Click to select a JPG, PNG, or WebP image'}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                {compressFile
+                  ? `Original size: ${formatBytes(compressFile.size)}`
+                  : 'Images are processed entirely on this device'}
+              </p>
+              <input
+                ref={compressInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/jpg"
+                onChange={handleCompressFileAdded}
+                className="hidden"
+              />
+            </div>
+
+            {compressFile && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Target Size (KB)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20000"
+                    value={targetKB}
+                    onChange={(e) => setTargetKB(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark focus:outline-none focus:ring-2 focus:ring-studio-emerald text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Output Format
+                  </label>
+                  <select
+                    value={compressFormat}
+                    onChange={(e) => setCompressFormat(e.target.value as 'jpeg' | 'webp')}
+                    className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark focus:outline-none focus:ring-2 focus:ring-studio-emerald text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="jpeg">JPEG (.jpg)</option>
+                    <option value="webp">WebP (.webp)</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={handleRunCompress}
+                    disabled={isCompressing || !targetKB || Number(targetKB) <= 0}
+                    className="w-full py-2.5 rounded-xl bg-studio-emerald hover:bg-studio-emeraldHover disabled:opacity-50 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    {isCompressing ? 'Compressing…' : 'Compress & Download'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {compressError && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-xs text-rose-500">
+                {compressError}
+              </div>
+            )}
+
+            {compressResult && (
+              <div className="rounded-2xl border border-studio-emerald/30 bg-studio-emerald/5 p-4 flex flex-wrap items-center gap-4">
+                <img src={compressPreview} alt="" className="w-20 h-20 object-cover rounded-xl border border-studio-borderDark" />
+                <div className="flex-1 min-w-[180px] text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                  <div className="font-bold text-studio-emerald">Compression complete</div>
+                  <div>Output: {formatBytes(compressResult.sizeBytes)} ({compressResult.width}×{compressResult.height})</div>
+                  <div>Encoding quality: {(compressResult.quality * 100).toFixed(1)}%</div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* JPG TO PDF TAB */}
+        {activeTab === 'jpg-to-pdf' && (
+          <div className="rounded-3xl bg-white dark:bg-studio-cardDark border border-slate-200 dark:border-studio-borderDark p-6 shadow-md space-y-4">
+            <div
+              onClick={() => jpgInputRef.current?.click()}
+              className="border-2 border-dashed border-slate-300 dark:border-studio-borderDark hover:border-studio-emerald dark:hover:border-studio-emerald rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer bg-slate-50/50 dark:bg-studio-dark/50 transition-colors"
+            >
+              <FileText className="w-10 h-10 text-studio-emerald mb-2" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Click to select JPG / JPEG photos for a PDF
+              </p>
+              <p className="text-xs text-slate-400 mt-1">Each photo becomes one page, preserving full resolution</p>
+              <input
+                ref={jpgInputRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/jpg"
+                onChange={handleJpgFilesAdded}
+                className="hidden"
+              />
+            </div>
+
+            {jpgFiles.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase px-1">
+                  <span>Selected JPGs ({jpgFiles.length})</span>
+                  <button onClick={() => setJpgFiles([])} className="text-rose-500 hover:underline">
+                    Clear All
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-3 max-h-56 overflow-y-auto p-1">
+                  {jpgFiles.map((img, idx) => (
+                    <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-studio-borderDark">
+                      <img src={img.preview} alt="" className="w-full h-20 object-cover" />
+                      <button
+                        onClick={() => setJpgFiles(jpgFiles.filter((_, i) => i !== idx))}
+                        className="absolute top-1 right-1 p-1 rounded-md bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={handleRunJpgToPdf}
+                  disabled={isConvertingJpg}
+                  className="w-full py-3 rounded-xl bg-studio-emerald hover:bg-studio-emeraldHover disabled:opacity-50 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  {isConvertingJpg ? 'Building PDF…' : `Convert ${jpgFiles.length} JPG${jpgFiles.length === 1 ? '' : 's'} to PDF`}
                 </button>
               </div>
             )}

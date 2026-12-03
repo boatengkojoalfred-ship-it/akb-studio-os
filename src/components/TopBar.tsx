@@ -19,6 +19,16 @@ import {
   Globe,
   FolderPlus,
   Check,
+  Camera,
+  FileText,
+  FileSpreadsheet,
+  ReceiptText,
+  Boxes,
+  Mic,
+  Film,
+  Image as ImageIcon,
+  Palette,
+  Settings,
 } from 'lucide-react';
 import { Profile, TabInfo, DownloadProgress, Bookmark } from '../types';
 
@@ -27,7 +37,7 @@ interface TopBarProps {
   activeTabId: string | null;
   activeProfile: Profile;
   heroPortrait?: string;
-  theme: 'daylight' | 'emerald';
+  theme: 'emerald' | 'cobalt' | 'amber' | 'crimson' | 'violet' | 'daylight';
   isSplitScreen: boolean;
   activeDownload?: DownloadProgress | null;
   isDownloaderOpen?: boolean;
@@ -41,12 +51,24 @@ interface TopBarProps {
   onNavigate: (url: string) => void;
   onToggleSplitScreen: () => void;
   onToggleTheme: () => void;
+  onSelectTheme?: (t: 'emerald' | 'cobalt' | 'amber' | 'crimson' | 'violet' | 'daylight') => void;
   onOpenProfileSwitcher: () => void;
   onOpenDownloader: (url?: string) => void;
   onToggleDownloader: () => void;
   onLockApp: () => void;
   onOpenSettings?: () => void;
+  onOpenCapture?: () => void;
+  onOpenCommandPalette?: () => void;
   onShieldPopoverChange?: (isOpen: boolean) => void;
+  activeAppId?: string | null;
+  onOpenPdfSuite?: () => void;
+  onOpenStudioSheets?: () => void;
+  onOpenStudioInvoices?: () => void;
+  onOpenOpenSourceHub?: () => void;
+  onOpenDictation?: () => void;
+  onOpenMediaStudio?: () => void;
+  onOpenPhotoStudio?: () => void;
+  onOpenArtCraftStudio?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -68,12 +90,24 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNavigate,
   onToggleSplitScreen,
   onToggleTheme,
+  onSelectTheme,
   onOpenProfileSwitcher,
   onOpenDownloader,
   onToggleDownloader,
   onLockApp,
   onOpenSettings,
+  onOpenCapture,
+  onOpenCommandPalette,
   onShieldPopoverChange,
+  activeAppId,
+  onOpenPdfSuite,
+  onOpenStudioSheets,
+  onOpenStudioInvoices,
+  onOpenOpenSourceHub,
+  onOpenDictation,
+  onOpenMediaStudio,
+  onOpenPhotoStudio,
+  onOpenArtCraftStudio,
 }) => {
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const [addressInput, setAddressInput] = useState('');
@@ -281,7 +315,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="flex flex-col justify-between border-b border-slate-200 dark:border-studio-borderDark bg-slate-100/90 dark:bg-studio-dark/95 backdrop-blur-xl px-3 pt-2 pb-1 select-none app-drag z-30">
+    <header className="akb-topbar-shell flex flex-col justify-between border-b border-slate-200 dark:border-studio-borderDark bg-studio-light dark:bg-studio-cardDark dark:bg-studio-dark/95 backdrop-blur-xl px-3 pt-2 pb-1 select-none app-drag z-30">
       {/* Top Row: Tabs Bar & Profiles Switcher */}
       <div className="flex items-center justify-between gap-3 h-8">
         {/* Left macOS Traffic Lights Spacing */}
@@ -346,6 +380,16 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Right Action Icons: Split Screen, Theme, Lock, Profile Switcher */}
         <div className="flex items-center gap-2 shrink-0 app-no-drag">
+          {/* Studio Capture: screenshots & screen recordings */}
+          <button
+            onClick={() => onOpenCapture?.()}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all shadow-sm text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-studio-slateDark hover:text-studio-emerald"
+            title="Studio Capture — Screenshot or Record Screen (PNG/WebM → Downloads/AKB Studio Captures)"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Capture</span>
+          </button>
+
           {/* Universal Video & Audio Downloader Button */}
           <button
             onClick={() => {
@@ -396,6 +440,26 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             {theme === 'emerald' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
           </button>
+
+          {/* Multi-Theme Color Swatches */}
+          <div className="hidden xl:flex items-center gap-1 px-1.5 py-1 rounded-xl bg-white/70 dark:bg-studio-slateDark/80 border border-slate-200 dark:border-studio-borderDark">
+            {[
+              { id: "emerald", label: "Emerald", dot: "#10b981" },
+              { id: "cobalt", label: "Cobalt", dot: "#3b82f6" },
+              { id: "amber", label: "Amber", dot: "#f59e0b" },
+              { id: "crimson", label: "Crimson", dot: "#f43f5e" },
+              { id: "violet", label: "Violet", dot: "#8b5cf6" },
+              { id: "daylight", label: "Daylight", dot: "#0284c7" },
+            ].map((sw) => (
+              <button
+                key={sw.id}
+                onClick={() => onSelectTheme && onSelectTheme(sw.id as any)}
+                title={`${sw.label} Theme`}
+                className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${theme === sw.id ? "ring-2 ring-white scale-110" : "opacity-75 hover:opacity-100"}`}
+                style={{ backgroundColor: sw.dot }}
+              />
+            ))}
+          </div>
 
           {/* Lock Studio OS Button */}
           <button
@@ -469,6 +533,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           onSubmit={handleAddressSubmit}
           className="flex-1 relative flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-studio-cardDark border border-slate-200 dark:border-studio-borderDark focus-within:border-studio-emerald focus-within:ring-1 focus-within:ring-studio-emerald transition-all shadow-inner app-no-drag"
         >
+          {/* Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={() => onOpenCommandPalette?.()}
+            className="p-1 rounded-lg text-slate-400 hover:text-studio-emerald hover:bg-studio-light dark:bg-studio-cardDark dark:hover:bg-studio-slateDark transition-colors"
+            title="Search Everything (Cmd+K / Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+
           {/* Shield Popover Trigger */}
           <div ref={shieldRef} className="relative">
             <button
@@ -677,6 +751,57 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
       )}
+      {/* Studio Tools Horizontal Bar */}
+      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-studio-light dark:bg-studio-cardDark dark:bg-[#0b1318] border-b border-slate-200 dark:border-studio-borderDark overflow-x-auto no-scrollbar shrink-0">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 shrink-0">Studio Tools</span>
+        {[
+          { id: "pdf-suite", label: "PDF Suite", icon: FileText, onClick: onOpenPdfSuite },
+          { id: "studio-sheets", label: "Studio Sheets", icon: FileSpreadsheet, onClick: onOpenStudioSheets },
+          { id: "studio-invoices", label: "Studio Invoices", icon: ReceiptText, onClick: onOpenStudioInvoices },
+          { id: "opensource-hub", label: "Open-Source Hub", icon: Boxes, onClick: onOpenOpenSourceHub },
+          { id: "dictation", label: "Voice Dictation", icon: Mic, onClick: onOpenDictation },
+          { id: "media-studio", label: "Media Studio", icon: Film, onClick: onOpenMediaStudio },
+          { id: "photopea", label: "Photo Studio", icon: ImageIcon, onClick: onOpenPhotoStudio },
+          { id: "artcraft-studio", label: "ArtCraft Studio", icon: Palette, onClick: onOpenArtCraftStudio },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeAppId === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={item.onClick}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                active
+                  ? "bg-studio-emerald text-white shadow-sm"
+                  : "bg-white/80 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-studio-borderDark"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <div className="ml-auto flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={onLockApp}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-400 border border-rose-500/30 text-[11px] font-semibold transition-all cursor-pointer"
+            title="Lock Studio OS (Touch ID / PIN, Cmd+L)"
+          >
+            <Lock className="w-3 h-3 shrink-0" />
+            <span>Lock Studio</span>
+          </button>
+          {onOpenSettings && (
+            <button
+              onClick={onOpenSettings}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-studio-borderDark text-[11px] font-semibold transition-all cursor-pointer"
+              title="Studio Settings"
+            >
+              <Settings className="w-3 h-3 shrink-0" />
+              <span>Settings</span>
+            </button>
+          )}
+        </div>
+      </div>
     </header>
   );
 };

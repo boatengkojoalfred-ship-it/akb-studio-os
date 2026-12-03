@@ -9,16 +9,16 @@ export default {
     extend: {
       colors: {
         studio: {
-          light: '#f8fafc',
-          cardLight: '#ffffff',
-          dark: '#061311',
-          cardDark: '#0b1e1b',
-          emerald: '#10b981',
-          emeraldHover: '#059669',
-          emeraldGlow: 'rgba(16, 185, 129, 0.25)',
-          slateDark: '#0f2924',
-          borderDark: '#133e36',
-          borderLight: '#e2e8f0'
+          light: 'var(--studio-light)',
+          cardLight: 'var(--studio-card-light)',
+          dark: 'var(--studio-dark)',
+          cardDark: 'var(--studio-card-dark)',
+          emerald: 'var(--studio-accent)',
+          emeraldHover: 'var(--studio-accent-hover)',
+          emeraldGlow: 'var(--studio-accent-glow)',
+          slateDark: 'var(--studio-slate-dark)',
+          borderDark: 'var(--studio-border-dark)',
+          borderLight: 'var(--studio-border-light)'
         }
       },
       fontFamily: {

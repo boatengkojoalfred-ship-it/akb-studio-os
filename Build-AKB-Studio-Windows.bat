@@ -1,26 +1,24 @@
 @echo off
-REM ==============================================================================
-REM  AKB STUDIO OS - ONE-COMMAND PRODUCTION WINDOWS (x64) BUILD SCRIPT
-REM  Target: Windows (x64) NSIS Installer & Portable Executable
-REM  Output: release-win/
-REM ==============================================================================
-
-echo.
+cd /d "%~dp0"
 echo ======================================================================
-echo          🚀 AKB STUDIO OS - Windows (x64) BUILD SCRIPT
+echo          AKB STUDIO OS - WINDOWS x64 BUILD AND PACKAGE
 echo ======================================================================
-echo.
+echo [1/4] Type-checking TypeScript...
+call npx tsc --noEmit
+if %errorlevel% neq 0 exit /b %errorlevel%
 
-echo 📦 [1/3] Compiling React frontend and Electron TypeScript...
+echo [2/4] Building Vite renderer and Electron main/preload...
 call npm run build
+if %errorlevel% neq 0 exit /b %errorlevel%
+
+echo [3/4] Packaging Windows x64 NSIS Installer and Portable EXE...
+if exist "build\icon.ico" (
+  call npx electron-builder --win --x64 --config.directories.output=release-win
+) else (
+  call npx electron-builder --win --x64 --config.directories.output=release-win --config.win.icon=null
+)
+if %errorlevel% neq 0 exit /b %errorlevel%
 
 echo.
-echo 🔨 [2/3] Packaging Windows x64 NSIS Installer and Portable EXE...
-call npx electron-builder --win --x64 --config.directories.output=release-win
-
-echo.
-echo ======================================================================
-echo   ✅ BUILD COMPLETE! Check release-win/ for the Windows .exe binaries.
-echo ======================================================================
-echo.
+echo SUCCESS! Windows builds are in: %~dp0release-win
 pause

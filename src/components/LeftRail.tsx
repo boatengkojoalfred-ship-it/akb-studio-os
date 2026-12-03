@@ -12,6 +12,9 @@ import {
   Lock,
   Star,
   Edit2,
+  ReceiptText,
+  Film,
+  Palette,
 } from 'lucide-react';
 import {
   WhatsAppIcon,
@@ -25,6 +28,7 @@ import {
   PdfSuiteIcon,
   OpenSourceHubIcon,
   OpenWhisprIcon,
+  StudioSheetsIcon,
 } from './SocialIcons';
 import { SocialAccount, SocialPlatformId } from '../types';
 
@@ -43,8 +47,13 @@ interface LeftRailProps {
   onModalOpenChange?: (isOpen: boolean) => void;
   onCloseAddModalProp?: () => void;
   onOpenPdfSuite: () => void;
+  onOpenStudioSheets: () => void;
+  onOpenStudioInvoices: () => void;
   onOpenOpenSourceHub: () => void;
   onOpenDictation: () => void;
+  onOpenMediaStudio: () => void;
+  onOpenPhotoStudio: () => void;
+  onOpenArtCraftStudio: () => void;
   onOpenSettings: () => void;
   onLockApp?: () => void;
 }
@@ -64,8 +73,13 @@ export const LeftRail: React.FC<LeftRailProps> = ({
   onModalOpenChange,
   onCloseAddModalProp,
   onOpenPdfSuite,
+  onOpenStudioSheets,
+  onOpenStudioInvoices,
   onOpenOpenSourceHub,
   onOpenDictation,
+  onOpenMediaStudio,
+  onOpenPhotoStudio,
+  onOpenArtCraftStudio,
   onOpenSettings,
   onLockApp,
 }) => {
@@ -197,7 +211,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
       <aside
         className={`${
           isExpanded ? 'w-[260px]' : 'w-[68px]'
-        } h-[calc(100vh-84px)] bg-slate-100/95 dark:bg-studio-dark/95 border-r border-slate-200 dark:border-studio-borderDark flex flex-col justify-between select-none z-20 shrink-0 transition-all duration-200 overflow-hidden`}
+        } h-[calc(100vh-84px)] akb-sidebar-shell border-r flex flex-col justify-between select-none z-20 shrink-0 transition-all duration-200 overflow-hidden`}
       >
         {/* Top Header: Title / Collapse Toggle */}
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200/80 dark:border-studio-borderDark/80">
@@ -473,7 +487,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                     )}
 
                     {/* Tooltip on Hover */}
-                    <div className="absolute left-14 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity shadow-lg z-50">
+                    <div className="absolute left-14 px-2.5 py-1 rounded-lg bg-studio-light/80 dark:bg-studio-dark/90 text-white text-xs font-medium whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity shadow-lg z-50">
                       {platform.name} {accounts.length > 1 ? `(${accounts.length} numbers)` : ''}
                     </div>
                   </button>
@@ -492,73 +506,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
           )}
         </div>
 
-        {/* Bottom Hub Actions: PDF Suite, Open-Source Hub, Voice Dictation, Settings */}
-        <div className="flex flex-col gap-1.5 p-2 border-t border-slate-200 dark:border-studio-borderDark">
-          {/* Offline PDF Suite */}
-          <button
-            onClick={onOpenPdfSuite}
-            className={`group relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all ${
-              activeAppId === 'pdf-suite'
-                ? 'bg-studio-emerald text-white shadow-md'
-                : 'hover:bg-slate-200 dark:hover:bg-studio-slateDark text-slate-700 dark:text-slate-300'
-            }`}
-            title="Offline PDF Suite"
-          >
-            <PdfSuiteIcon className="w-5 h-5 shrink-0" />
-            {isExpanded && <span className="text-xs font-semibold truncate">PDF Suite</span>}
-          </button>
-
-          {/* Open-Source Hub */}
-          <button
-            onClick={onOpenOpenSourceHub}
-            className={`group relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all ${
-              activeAppId === 'opensource-hub'
-                ? 'bg-studio-emerald text-white shadow-md'
-                : 'hover:bg-slate-200 dark:hover:bg-studio-slateDark text-slate-700 dark:text-slate-300'
-            }`}
-            title="Open-Source Studio Hub"
-          >
-            <OpenSourceHubIcon className="w-5 h-5 shrink-0" />
-            {isExpanded && <span className="text-xs font-semibold truncate">Open-Source Hub</span>}
-          </button>
-
-          {/* Local Voice Dictation */}
-          <button
-            onClick={onOpenDictation}
-            className={`group relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all ${
-              activeAppId === 'dictation'
-                ? 'bg-studio-emerald text-white shadow-md'
-                : 'hover:bg-slate-200 dark:hover:bg-studio-slateDark text-slate-700 dark:text-slate-300'
-            }`}
-            title="Voice Dictation Scratchpad"
-          >
-            <OpenWhisprIcon className="w-5 h-5 shrink-0" />
-            {isExpanded && <span className="text-xs font-semibold truncate">Voice Dictation</span>}
-          </button>
-
-          {/* Always-Visible Lock Studio Button */}
-          <button
-            onClick={onLockApp}
-            className={`group relative flex items-center ${
-              isExpanded ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2'
-            } rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 font-semibold transition-all border border-rose-500/20 dark:border-rose-500/30 text-xs shadow-sm hover:scale-[1.01] active:scale-[0.99]`}
-            title="Lock Studio OS (Touch ID / PIN, Cmd+L)"
-          >
-            <Lock className="w-5 h-5 shrink-0 text-rose-500" />
-            {isExpanded && <span className="truncate">Lock Studio</span>}
-          </button>
-
-          {/* Settings */}
-          <button
-            onClick={onOpenSettings}
-            className="group relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-200 dark:hover:bg-studio-slateDark text-slate-500 hover:text-slate-900 dark:hover:text-white transition-all"
-            title="Settings & Partitions"
-          >
-            <Settings className="w-5 h-5 shrink-0 group-hover:rotate-45 transition-transform" />
-            {isExpanded && <span className="text-xs font-semibold truncate">Studio Settings</span>}
-          </button>
-        </div>
-      </aside>
+        </aside>
 
       {/* Add Account Modal */}
       {isAddModalOpen && (
@@ -626,7 +574,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                     platformsConfig.find((p) => p.id === selectedPlatform)?.placeholder ||
                     'e.g. Work Account, 0257040067...'
                   }
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-studio-emerald"
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-studio-light/80 dark:bg-studio-dark/90 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-studio-emerald"
                   autoFocus
                 />
               </div>
@@ -643,7 +591,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                     platformsConfig.find((p) => p.id === selectedPlatform)?.defaultUrl ||
                     'https://web.whatsapp.com'
                   }
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-studio-emerald"
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-studio-light/80 dark:bg-studio-dark/90 dark:bg-studio-dark border border-slate-200 dark:border-studio-borderDark text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-studio-emerald"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
                   Each account runs in its own isolated persistent partition (`persist:social-&lt;id&gt;`) with 0 reload switching.
@@ -654,7 +602,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                 <button
                   type="button"
                   onClick={handleCloseAddModal}
-                  className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-studio-borderDark text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-studio-slateDark"
+                  className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-studio-borderDark text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-studio-light/80 dark:bg-studio-dark/90 dark:hover:bg-studio-slateDark"
                 >
                   Cancel
                 </button>

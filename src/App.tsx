@@ -1,10 +1,29 @@
 import React, { useState, useEffect } from 'react';
+import {
+  Home,
+  FileText,
+  FileSpreadsheet,
+  Boxes,
+  Mic,
+  ReceiptText,
+  Film,
+  Camera,
+  User,
+  MessageCircle,
+  Globe,
+  Bookmark,
+} from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { LeftRail } from './components/LeftRail';
 import { StudioDashboard } from './pages/StudioDashboard';
 import { OfflinePdfSuite } from './pages/OfflinePdfSuite';
 import { OpenSourceHub } from './pages/OpenSourceHub';
 import { DictationScratchpad } from './pages/DictationScratchpad';
+import { StudioSheets } from './pages/StudioSheets';
+import { StudioInvoices } from './pages/StudioInvoices';
+import { MediaStudio } from './pages/MediaStudio';
+import { CaptureModal } from './components/CaptureModal';
+import { CommandPalette, CommandItem } from './components/CommandPalette';
 import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { AvatarUploadModal } from './components/AvatarUploadModal';
 import { VideoDownloaderModal } from './components/VideoDownloaderModal';
@@ -28,17 +47,26 @@ export const App: React.FC = () => {
   const [socialAccounts, setSocialAccounts] = useState<SocialAccount[]>([]);
   const [activeSocialAccountId, setActiveSocialAccountId] = useState<string | null>(null);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
+  const [chatPopups, setChatPopups] = useState<Array<{ id: string; accountId: string | null; accountName: string; sender: string; text: string; timestamp: number }>>([]);
 
   // Navigation & View State
   const [activeAppView, setActiveAppView] = useState<
-    'dashboard' | 'pdf-suite' | 'opensource-hub' | 'dictation' | 'browser' | 'social'
+    | 'dashboard'
+    | 'pdf-suite'
+    | 'opensource-hub'
+    | 'dictation'
+    | 'studio-sheets'
+    | 'studio-invoices'
+    | 'media-studio'
+    | 'browser'
+    | 'social'
   >('dashboard');
   const [tabs, setTabs] = useState<TabInfo[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isSplitScreen, setIsSplitScreen] = useState(false);
 
   // Appearance & Assets
-  const [theme, setTheme] = useState<'daylight' | 'emerald'>('emerald');
+  const [theme, setTheme] = useState<'emerald' | 'cobalt' | 'amber' | 'crimson' | 'violet' | 'daylight'>('cobalt');
   const [heroPortrait, setHeroPortrait] = useState<string>('');
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     try {
@@ -97,6 +125,8 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
   const [initialPlatformForAdd, setInitialPlatformForAdd] = useState<SocialPlatformId | undefined>(undefined);
+  const [isCaptureOpen, setIsCaptureOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   // Initial Load & IPC setup
   useEffect(() => {
@@ -181,6 +211,68 @@ export const App: React.FC = () => {
           })
         : () => {};
 
+      const unsubFocusAccount = window.akbStudio.onFocusAccount
+        ? window.akbStudio.onFocusAccount((data) => {
+            if (data?.accountId) {
+              const rawId = String(data.accountId).trim();
+              const normalized = rawId.replace(/^(?:persist:)?social[-_]/, '');
+              setSocialAccounts((currentAccounts) => {
+                const matched = currentAccounts.find(
+                  (a) => a.id === rawId || a.id.replace(/^(?:persist:)?social[-_]/, '').trim() === normalized
+                );
+                const resolvedId = matched ? matched.id : rawId;
+                setActiveSocialAccountId((prevActiveId) => {
+                  console.log('[NotifyClick] renderer focus-account', {
+                    accountId: resolvedId,
+                    activeSocialAccountId: prevActiveId,
+                  });
+                  return resolvedId;
+                });
+                setActiveTabId(null);
+                setActiveAppView('social');
+                if (typeof window.akbStudio.activateSocialAccount === 'function') {
+                  void window.akbStudio.activateSocialAccount(resolvedId);
+                }
+                return currentAccounts;
+              });
+            }
+          })
+        : () => {};
+
+      const unsubChatPopup = window.akbStudio.onChatNotificationPopup
+        ? window.akbStudio.onChatNotificationPopup((data) => {
+            const id = `${data.timestamp}-${Math.random().toString(36).slice(2, 8)}`;
+            const popup = {
+              id,
+              accountId: data.accountId || null,
+              accountName: data.accountName,
+              sender: data.sender || data.title || data.accountName,
+              text: data.text || data.body || 'New message',
+              timestamp: data.timestamp || Date.now(),
+            };
+            setChatPopups((prev) => [popup, ...prev].slice(0, 4));
+            try {
+              const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+              if (AudioCtx) {
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = 880;
+                gain.gain.value = 0.02;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.08);
+                osc.onended = () => { void ctx.close(); };
+              }
+            } catch {}
+            setTimeout(() => {
+              setChatPopups((prev) => prev.filter((item) => item.id !== id));
+            }, 6000);
+          })
+        : () => {};
+
       const unsubNewTab = window.akbStudio.onOpenNewTabRequested(({ url, profileId }) => {
         handleCreateNewTab(url, profileId);
       });
@@ -231,6 +323,8 @@ export const App: React.FC = () => {
         unsubActive();
         unsubSocialUnread();
         unsubActiveSocial();
+        unsubFocusAccount();
+        unsubChatPopup();
         unsubNewTab();
         unsubDownloadProgress();
         unsubTriggerDownload();
@@ -248,7 +342,9 @@ export const App: React.FC = () => {
     isAvatarModalOpen ||
     isSettingsOpen ||
     isLocked ||
-    isAddAccountModalOpen;
+    isAddAccountModalOpen ||
+    isCaptureOpen ||
+    isCommandPaletteOpen;
   const isInternalView = activeAppView !== 'browser' && activeAppView !== 'social';
 
   // Synchronize lock state with Electron ViewsManager
@@ -260,6 +356,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!window.akbStudio) return;
+    if (typeof window.akbStudio.setScrcpyVisible === 'function') {
+      void window.akbStudio.setScrcpyVisible(!isAnyModalOpen && activeAppView === 'opensource-hub');
+    }
     if (isAnyModalOpen || isInternalView) {
       window.akbStudio.detachViews();
       window.akbStudio.setOverlayActive(true);
@@ -272,21 +371,46 @@ export const App: React.FC = () => {
     }
   }, [isAnyModalOpen, isInternalView, activeAppView, activeTabId, activeSocialAccountId]);
 
-  // Update theme class on HTML element
+  // Update theme attribute & dark class on HTML element
   useEffect(() => {
-    if (theme === 'emerald') {
-      document.documentElement.classList.add('dark');
+    document.documentElement.setAttribute("data-theme", theme);
+    if (theme === "daylight") {
+      document.documentElement.classList.remove("dark");
     } else {
-      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add("dark");
     }
   }, [theme]);
 
-  const handleToggleTheme = async () => {
-    const nextTheme = theme === 'emerald' ? 'daylight' : 'emerald';
+  // Universal command palette shortcut (Cmd+K on macOS, Ctrl+K elsewhere)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const STUDIO_THEMES: Array<"emerald" | "cobalt" | "amber" | "crimson" | "violet" | "daylight"> = [
+    "emerald",
+    "cobalt",
+    "amber",
+    "crimson",
+    "violet",
+    "daylight",
+  ];
+  const handleSelectTheme = async (nextTheme: "emerald" | "cobalt" | "amber" | "crimson" | "violet" | "daylight") => {
     setTheme(nextTheme);
     if (window.akbStudio) {
       await window.akbStudio.saveSettings({ theme: nextTheme });
     }
+  };
+  const handleToggleTheme = async () => {
+    const idx = STUDIO_THEMES.indexOf(theme);
+    const nextTheme = STUDIO_THEMES[(idx + 1) % STUDIO_THEMES.length] || "cobalt";
+    await handleSelectTheme(nextTheme);
   };
 
   // Browser Tab actions
@@ -489,16 +613,26 @@ export const App: React.FC = () => {
     setIsProfileSwitcherOpen(false);
   };
 
-  const handleOpenApp = (appId: string, url?: string, title?: string) => {
-    if (url) {
+  const handleOpenApp = async (appId: string, url?: string, title?: string) => {
+    const launched = await window.akbStudio?.launchStudioTool?.({ id: appId, url, title });
+    if (launched?.success && launched.action === 'tab' && launched.url) {
+      const launchedUrl = launched.url;
       const existingTab = tabs.find(
-        (t) => t.profileId === activeProfile.id && (t.url === url || t.url.startsWith(url))
+        (t) => t.profileId === activeProfile.id && (t.url === launchedUrl || t.url.startsWith(launchedUrl))
       );
       if (existingTab) {
-        handleSelectTab(existingTab.id);
-      } else {
-        handleCreateNewTab(url);
+        await handleSelectTab(existingTab.id);
       }
+      return;
+    }
+    if (launched || !url) return;
+    const existingTab = tabs.find(
+      (t) => t.profileId === activeProfile.id && (t.url === url || t.url.startsWith(url))
+    );
+    if (existingTab) {
+      await handleSelectTab(existingTab.id);
+    } else {
+      await handleCreateNewTab(url);
     }
   };
 
@@ -519,6 +653,27 @@ export const App: React.FC = () => {
 
   const handleOpenDictation = () => {
     setActiveAppView('dictation');
+    setActiveTabId(null);
+    setActiveSocialAccountId(null);
+    if (window.akbStudio) window.akbStudio.showHomeDashboard();
+  };
+
+  const handleOpenStudioSheets = () => {
+    setActiveAppView('studio-sheets');
+    setActiveTabId(null);
+    setActiveSocialAccountId(null);
+    if (window.akbStudio) window.akbStudio.showHomeDashboard();
+  };
+
+  const handleOpenStudioInvoices = () => {
+    setActiveAppView('studio-invoices');
+    setActiveTabId(null);
+    setActiveSocialAccountId(null);
+    if (window.akbStudio) window.akbStudio.showHomeDashboard();
+  };
+
+  const handleOpenMediaStudio = () => {
+    setActiveAppView('media-studio');
     setActiveTabId(null);
     setActiveSocialAccountId(null);
     if (window.akbStudio) window.akbStudio.showHomeDashboard();
@@ -566,8 +721,81 @@ export const App: React.FC = () => {
     }
   };
 
+  const webTools: Array<{ id: string; name: string; url: string; keywords: string }> = [
+    { id: 'photopea', name: 'Photopea', url: 'https://www.photopea.com', keywords: 'design photo editor' },
+    { id: 'excalidraw', name: 'Excalidraw', url: 'https://excalidraw.com', keywords: 'whiteboard sketch wireframe' },
+    { id: 'ashna-ai', name: 'Ashna AI', url: 'https://app.ashna.ai', keywords: 'ai creative' },
+    { id: 'autoclip', name: 'AutoClip', url: 'https://github.com/zhouxiaoka/autoclip', keywords: 'video clips github' },
+    { id: 'open-seo', name: 'OpenSEO', url: 'https://github.com/every-app/open-seo', keywords: 'seo github' },
+    { id: 'httpsms', name: 'httpSMS', url: 'https://docs.httpsms.com', keywords: 'sms gateway docs' },
+    { id: 'opencut', name: 'OpenCut', url: 'https://opencut.app', keywords: 'video editor' },
+    { id: 'affine', name: 'AFFiNE', url: 'https://app.affine.pro', keywords: 'docs whiteboard kanban' },
+    { id: 'signudoc', name: 'SignuDoc', url: 'https://github.com/NYLLON-SOFTWARE/SignuDoc', keywords: 'pdf signing' },
+    { id: 'postiz', name: 'Postiz (local)', url: settings.openSourceEndpoints.postiz || 'http://localhost:3000', keywords: 'social scheduler' },
+    { id: 'openwhispr', name: 'OpenWhispr (local)', url: settings.openSourceEndpoints.openwhispr || 'http://localhost:8000', keywords: 'dictation voice' },
+    { id: 'appflowy', name: 'AppFlowy (local)', url: settings.openSourceEndpoints.appflowy || 'http://localhost:8080', keywords: 'docs wiki' },
+    { id: 'nocodb', name: 'NocoDB (local)', url: settings.openSourceEndpoints.nocodb || 'http://localhost:8082', keywords: 'database crm' },
+    { id: 'seedvr2', name: 'SeedVR2 (local)', url: settings.openSourceEndpoints.seedvr2 || 'http://localhost:7865', keywords: 'upscaler video' },
+  ];
+
+  const commandItems: CommandItem[] = [
+    { id: 'nav-dashboard', label: 'Studio Dashboard', subtitle: 'Home overview', category: 'Pages', icon: Home, keywords: 'home start', action: handleHomeClick },
+    { id: 'nav-pdf', label: 'Offline PDF Suite', subtitle: 'Merge, split, compress, JPG to PDF', category: 'Pages', icon: FileText, keywords: 'pdf', action: handleOpenPdfSuite },
+    { id: 'nav-sheets', label: 'Studio Sheets', subtitle: 'Local spreadsheet', category: 'Pages', icon: FileSpreadsheet, keywords: 'spreadsheet csv', action: handleOpenStudioSheets },
+    { id: 'nav-invoices', label: 'Studio Invoices', subtitle: 'Quotes & invoices in GHC or USD', category: 'Pages', icon: ReceiptText, keywords: 'billing clients quote invoice', action: handleOpenStudioInvoices },
+    { id: 'nav-media', label: 'Media Studio', subtitle: 'Trim, compress, Reels crop, MP3', category: 'Pages', icon: Film, keywords: 'ffmpeg video audio', action: handleOpenMediaStudio },
+    { id: 'nav-dictation', label: 'Voice Dictation', subtitle: 'Speech-to-text scratchpad', category: 'Pages', icon: Mic, keywords: 'voice speech', action: handleOpenDictation },
+    { id: 'nav-hub', label: 'Open-Source Hub', subtitle: 'Curated and self-hosted tools', category: 'Pages', icon: Boxes, keywords: 'tools apps', action: handleOpenOpenSourceHub },
+    { id: 'nav-capture', label: 'Studio Capture', subtitle: 'Screenshot or record your screen', category: 'Pages', icon: Camera, keywords: 'screen png webm', action: () => setIsCaptureOpen(true) },
+    ...socialAccounts.map((account) => ({
+      id: `social-${account.id}`,
+      label: account.name,
+      subtitle: `${account.platformId} account${account.url ? ` · ${account.url}` : ''}`,
+      category: 'Social Accounts',
+      icon: MessageCircle,
+      keywords: account.platformId,
+      action: () => handleSelectSocialAccount(account.id),
+    })),
+    ...profiles.map((profile) => ({
+      id: `profile-${profile.id}`,
+      label: profile.name,
+      subtitle: profile.email,
+      category: 'Profiles',
+      icon: User,
+      keywords: `profile ${profile.email}`,
+      action: () => handleSelectProfile(profile),
+    })),
+    ...tabs.map((tab) => ({
+      id: `tab-${tab.id}`,
+      label: tab.title || 'Untitled tab',
+      subtitle: tab.url,
+      category: 'Open Tabs',
+      icon: Globe,
+      keywords: tab.url,
+      action: () => handleSelectTab(tab.id),
+    })),
+    ...settings.bookmarks.map((bookmark) => ({
+      id: `bookmark-${bookmark.id}`,
+      label: bookmark.title,
+      subtitle: bookmark.url,
+      category: 'Bookmarks',
+      icon: Bookmark,
+      keywords: bookmark.url,
+      action: () => handleNavigate(bookmark.url),
+    })),
+    ...webTools.map((tool) => ({
+      id: `tool-${tool.id}`,
+      label: tool.name,
+      subtitle: tool.url,
+      category: 'Tools & Web',
+      icon: Globe,
+      keywords: tool.keywords,
+      action: () => handleOpenApp(tool.id, tool.url, tool.name),
+    })),
+  ];
+
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-studio-light dark:bg-studio-dark text-slate-800 dark:text-slate-100 antialiased font-sans">
+    <div className="akb-app-shell flex flex-col h-screen w-screen overflow-hidden text-slate-800 dark:text-slate-100 antialiased font-sans">
       {/* Top Bar: Chromium Omnibox, Tabs, Profile Switcher, Themes & Non-blocking Download Trigger */}
       <TopBar
         tabs={tabs}
@@ -588,6 +816,7 @@ export const App: React.FC = () => {
         onNavigate={handleNavigate}
         onToggleSplitScreen={handleToggleSplitScreen}
         onToggleTheme={handleToggleTheme}
+        onSelectTheme={handleSelectTheme}
         onOpenProfileSwitcher={() => setIsProfileSwitcherOpen(true)}
         onOpenDownloader={(url) => {
           if (url) setDownloaderUrl(url);
@@ -607,7 +836,18 @@ export const App: React.FC = () => {
           setIsLocked(true);
           handleHomeClick();
         }}
+        activeAppId={activeAppView}
+        onOpenPdfSuite={handleOpenPdfSuite}
+        onOpenStudioSheets={handleOpenStudioSheets}
+        onOpenStudioInvoices={handleOpenStudioInvoices}
+        onOpenOpenSourceHub={handleOpenOpenSourceHub}
+        onOpenDictation={handleOpenDictation}
+        onOpenMediaStudio={handleOpenMediaStudio}
+        onOpenPhotoStudio={() => handleOpenApp("photopea", "https://www.photopea.com", "Photopea")}
+        onOpenArtCraftStudio={() => handleOpenApp("artcraft-studio", "https://app.getartcraft.com", "ArtCraft Studio")}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenCapture={() => setIsCaptureOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onShieldPopoverChange={(isOpen) => {
           if (window.akbStudio && typeof window.akbStudio.setShieldOpen === 'function') {
             window.akbStudio.setShieldOpen(isOpen);
@@ -624,6 +864,12 @@ export const App: React.FC = () => {
           activeAppId={
             activeAppView === 'pdf-suite'
               ? 'pdf-suite'
+              : activeAppView === 'studio-sheets'
+              ? 'studio-sheets'
+              : activeAppView === 'studio-invoices'
+              ? 'studio-invoices'
+              : activeAppView === 'media-studio'
+              ? 'media-studio'
               : activeAppView === 'opensource-hub'
               ? 'opensource-hub'
               : activeAppView === 'dictation'
@@ -641,8 +887,13 @@ export const App: React.FC = () => {
           onDeleteSocialAccount={handleDeleteSocialAccount}
           onModalOpenChange={(isOpen) => setIsAddAccountModalOpen(isOpen)}
           onOpenPdfSuite={handleOpenPdfSuite}
+          onOpenStudioSheets={handleOpenStudioSheets}
+          onOpenStudioInvoices={handleOpenStudioInvoices}
           onOpenOpenSourceHub={handleOpenOpenSourceHub}
           onOpenDictation={handleOpenDictation}
+          onOpenMediaStudio={handleOpenMediaStudio}
+          onOpenPhotoStudio={() => handleOpenApp('photopea', 'https://www.photopea.com', 'Photopea')}
+          onOpenArtCraftStudio={() => handleOpenApp('artcraft-studio', 'https://app.getartcraft.com', 'ArtCraft Studio')}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onLockApp={() => {
             setIsLocked(true);
@@ -685,6 +936,14 @@ export const App: React.FC = () => {
 
           {activeAppView === 'pdf-suite' && <OfflinePdfSuite />}
 
+          {activeAppView === 'studio-sheets' && <StudioSheets />}
+
+          {activeAppView === 'studio-invoices' && <StudioInvoices />}
+
+          <div className={activeAppView === 'media-studio' ? 'block h-full' : 'hidden'}>
+            <MediaStudio isActive={activeAppView === 'media-studio'} />
+          </div>
+
           {activeAppView === 'opensource-hub' && (
             <OpenSourceHub
               settings={settings}
@@ -715,6 +974,14 @@ export const App: React.FC = () => {
       />
 
       {/* Modals & Overlays */}
+      <CaptureModal isOpen={isCaptureOpen} onClose={() => setIsCaptureOpen(false)} />
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        items={commandItems}
+        onOpenUrl={handleNavigate}
+      />
+
       <ProfileSwitcher
         isOpen={isProfileSwitcherOpen}
         onClose={() => setIsProfileSwitcherOpen(false)}
@@ -759,6 +1026,28 @@ export const App: React.FC = () => {
           }
         }}
       />
+
+      {chatPopups.length > 0 && (
+        <div className="fixed top-20 right-4 z-[80] flex flex-col gap-2 w-[320px] pointer-events-none">
+          {chatPopups.map((popup) => (
+            <button
+              key={popup.id}
+              onClick={() => {
+                if (popup.accountId) void handleSelectSocialAccount(popup.accountId);
+                setChatPopups((prev) => prev.filter((item) => item.id !== popup.id));
+              }}
+              className="pointer-events-auto text-left rounded-2xl border border-studio-borderDark bg-studio-cardDark/95 backdrop-blur px-4 py-3 shadow-xl hover:bg-studio-slateDark transition-colors"
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-[11px] font-semibold text-studio-emerald truncate">{popup.accountName}</span>
+                <span className="text-[10px] text-slate-400">{new Date(popup.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+              </div>
+              <div className="text-xs font-semibold text-white truncate">{popup.sender}</div>
+              <div className="text-[11px] text-slate-300 line-clamp-2 mt-0.5">{popup.text}</div>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Native Touch ID & PIN Fallback Lock Screen */}
       <ErrorBoundary>

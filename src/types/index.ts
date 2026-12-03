@@ -87,7 +87,7 @@ export interface DownloadProgress {
 }
 
 export interface AppSettings {
-  theme: 'daylight' | 'emerald';
+  theme: 'emerald' | 'cobalt' | 'amber' | 'crimson' | 'violet' | 'daylight';
   activeProfileId: string;
   heroPortraitPath: string;
   pinCode: string;
@@ -154,6 +154,103 @@ export interface AkbStudioApi {
   showInFolder: (filePath: string) => Promise<void>;
   getDownloadsDir: () => Promise<string>;
 
+  launchStudioTool?: (options: { id: string; url?: string; title?: string }) => Promise<{
+    success: boolean;
+    action?: 'app' | 'tab' | 'external' | 'error';
+    kind?: 'native' | 'web' | 'install';
+    url?: string;
+    path?: string;
+    message?: string;
+  }>;
+  launchNativeApp?: (appName: string) => Promise<{ success: boolean; path?: string; message?: string }>;
+
+  whatsappObserverEvent?: (payload: any) => void;
+
+  checkScrcpy?: () => Promise<{ installed: boolean; path?: string }>;
+  launchScrcpy?: (options?: { audioMode?: 'output' | 'voice-call' | 'mute'; docked?: boolean; viewportBounds?: { x: number; y: number; width: number; height: number } | null; borderless?: boolean }) => Promise<{
+    launched: boolean;
+    ok?: boolean;
+    started?: boolean;
+    pid?: number;
+    message?: string;
+    mode?: 'output' | 'voice-call' | 'mute';
+    fallback?: boolean;
+    docked?: boolean;
+    borderless?: boolean;
+  }>;
+  stopScrcpy?: () => Promise<{ success: boolean }>;
+  setScrcpyVisible?: (visible: boolean) => Promise<{ success: boolean }>;
+  reportScrcpyViewport?: (bounds: { x: number; y: number; width: number; height: number } | null) => void;
+  scrcpySnapViewport?: (options?: { borderless?: boolean }) => Promise<{ success: boolean; accessibilityTrusted?: boolean; hint?: string; borderless?: boolean }>;
+  githubReleaseSearch?: (query: string) => Promise<{ success: boolean; message?: string; items: Array<{ repo: string; tag: string; name: string; publishedAt: string; htmlUrl: string; assets: Array<{ name: string; size: number; downloadUrl: string }> }> }>;
+  githubReleaseInstallApk?: (payload: { downloadUrl: string; filename: string }) => Promise<{ success: boolean; message: string }>;
+  scrcpyControl?: (action: string) => Promise<{ success: boolean; message?: string }>;
+  installScrcpy?: () => Promise<{ success: boolean; message: string }>;
+  androidMirrorInfo?: () => Promise<{ width: number; height: number }>;
+  androidMirrorTap?: (payload: { x: number; y: number }) => Promise<{ success: boolean; message?: string }>;
+  androidMirrorSwipe?: (payload: { x1: number; y1: number; x2: number; y2: number; duration: number }) => Promise<{ success: boolean; message?: string }>;
+  androidMirrorText?: (text: string) => Promise<{ success: boolean; message?: string }>;
+  onAndroidMirrorFrame?: (callback: (frame: ArrayBuffer) => void) => () => void;
+  androidMirrorSetActive?: (active: boolean) => Promise<{ success: boolean }>;
+  onAndroidMirrorError?: (callback: (message: string) => void) => () => void;
+  probeStudioUrl?: (targetUrl: string) => Promise<{ active: boolean }>;
+
+  // Studio Capture
+  getCaptureSources?: () => Promise<Array<{ id: string; name: string; thumbnail: string; appIcon: string | null }>>;
+  saveScreenshot?: (dataUrl: string, filename?: string) => Promise<{ success: boolean; path?: string; error?: string }>;
+  saveRecording?: (buffer: ArrayBuffer, filename?: string) => Promise<{ success: boolean; path?: string; error?: string }>;
+  openCapturesFolder?: () => Promise<void>;
+
+  // Media Studio (bundled ffmpeg)
+  getPathForFile?: (file: File) => string;
+  mediaToolkitPickFile?: () => Promise<{ path: string; name: string } | null>;
+  mediaToolkitThumbnail?: (inputPath: string) => Promise<{
+    success: boolean;
+    thumbnail?: string;
+    duration?: string;
+    durationSeconds?: number;
+    hasAudio?: boolean;
+    width?: number;
+    height?: number;
+    error?: string;
+  }>;
+  mediaToolkitProcess?: (opts: {
+    inputPath: string;
+    operation:
+      | 'trim'
+      | 'compress'
+      | 'crop'
+      | 'extract-audio'
+      | 'multi-cut-join'
+      | 'shrink'
+      | 'crop-social'
+      | 'speed'
+      | 'rotate-flip'
+      | 'audio-mixer'
+      | 'still';
+    trimStart?: string;
+    trimEnd?: string;
+    quality?: '1080p' | '720p' | '480p';
+    outputName?: string;
+    segments?: Array<{ start: number; end: number }>;
+    duration?: number;
+    hasAudio?: boolean;
+    cropMode?: 'center' | 'top' | 'bottom' | 'titlebar';
+    titleText?: string;
+    speed?: number;
+    rotation?: 0 | 90 | 180 | 270;
+    flip?: 'none' | 'horizontal' | 'vertical';
+    volume?: number;
+    fadeIn?: number;
+    fadeOut?: number;
+    stillFormat?: 'png' | 'gif';
+    stillTime?: string;
+    fps?: number;
+  }) => Promise<{ success: boolean; path?: string; error?: string }>;
+  mediaToolkitOpenOutput?: (filePath: string) => Promise<void>;
+  mediaToolkitOpenFolder?: () => Promise<void>;
+  onMediaToolkitProgress?: (callback: (data: { time: string }) => void) => () => void;
+
   promptTouchID: (reason?: string) => Promise<boolean>;
   verifyPin: (pin: string) => Promise<boolean>;
   setPin: (pin: string) => Promise<AppSettings>;
@@ -206,6 +303,9 @@ export interface AkbStudioApi {
   // Social Multi-Accounts Listeners
   onSocialUnreadUpdated: (callback: (data: { accountId: string; unreadCount: number; title: string }) => void) => () => void;
   onActiveSocialAccountChanged: (callback: (accountId: string | null) => void) => () => void;
+  onScrcpyStatusUpdated?: (callback: (data: { note: string; mode: 'output' | 'voice-call' | 'mute'; fallback: boolean }) => void) => () => void;
+  onChatNotificationPopup?: (callback: (data: { accountId: string | null; accountName: string; sender: string; text: string; timestamp: number; title: string; body: string; url?: string }) => void) => () => void;
+  onFocusAccount?: (callback: (data: { accountId: string | null }) => void) => () => void;
 }
 
 declare global {

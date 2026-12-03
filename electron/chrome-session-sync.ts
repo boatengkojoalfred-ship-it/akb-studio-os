@@ -347,6 +347,33 @@ export class ChromeSessionSync {
     return null;
   }
 
+  public copyLockedFileWindows(src: string, dest: string): void {
+    try {
+      fs.copyFileSync(src, dest);
+    } catch (err: any) {
+      const isLocked =
+        err?.code === 'EBUSY' ||
+        err?.code === 'EPERM' ||
+        (err?.message && (err.message.includes('busy') || err.message.includes('locked')));
+
+      if (isLocked) {
+        const escapedSrc = src.replace(/'/g, "''");
+        const escapedDest = dest.replace(/'/g, "''");
+        const psScript = `$in = [System.IO.File]::Open('${escapedSrc}', 'Open', 'Read', 'ReadWrite,Delete'); $out = [System.IO.File]::Create('${escapedDest}'); $in.CopyTo($out); $out.Close(); $in.Close();`;
+        try {
+          execSync(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${psScript}"`, {
+            stdio: ['pipe', 'pipe', 'ignore'],
+            timeout: 10000,
+          });
+          return;
+        } catch (psErr: any) {
+          throw new Error(`Failed copying locked file via PowerShell: ${psErr?.message || psErr}`);
+        }
+      }
+      throw err;
+    }
+  }
+
   private decryptMacCookieValue(hexVal: string, derivedKey: Buffer): string {
     if (!hexVal) return '';
     try {
@@ -550,16 +577,30 @@ if ([WinSqliteReader]::Open($dbPath, [ref]$db) -eq 0) {
     const tempDbPath = path.join(tempDir, `${tempBase}.db`);
 
     try {
-      fs.copyFileSync(matchedProfile.cookiesPath, tempDbPath);
-      if (fs.existsSync(`${matchedProfile.cookiesPath}-wal`)) {
-        try {
-          fs.copyFileSync(`${matchedProfile.cookiesPath}-wal`, `${tempDbPath}-wal`);
-        } catch {}
-      }
-      if (fs.existsSync(`${matchedProfile.cookiesPath}-shm`)) {
-        try {
-          fs.copyFileSync(`${matchedProfile.cookiesPath}-shm`, `${tempDbPath}-shm`);
-        } catch {}
+      if (process.platform === 'win32') {
+        this.copyLockedFileWindows(matchedProfile.cookiesPath, tempDbPath);
+        if (fs.existsSync(`${matchedProfile.cookiesPath}-wal`)) {
+          try {
+            this.copyLockedFileWindows(`${matchedProfile.cookiesPath}-wal`, `${tempDbPath}-wal`);
+          } catch {}
+        }
+        if (fs.existsSync(`${matchedProfile.cookiesPath}-shm`)) {
+          try {
+            this.copyLockedFileWindows(`${matchedProfile.cookiesPath}-shm`, `${tempDbPath}-shm`);
+          } catch {}
+        }
+      } else {
+        fs.copyFileSync(matchedProfile.cookiesPath, tempDbPath);
+        if (fs.existsSync(`${matchedProfile.cookiesPath}-wal`)) {
+          try {
+            fs.copyFileSync(`${matchedProfile.cookiesPath}-wal`, `${tempDbPath}-wal`);
+          } catch {}
+        }
+        if (fs.existsSync(`${matchedProfile.cookiesPath}-shm`)) {
+          try {
+            fs.copyFileSync(`${matchedProfile.cookiesPath}-shm`, `${tempDbPath}-shm`);
+          } catch {}
+        }
       }
     } catch (e) {
       return {

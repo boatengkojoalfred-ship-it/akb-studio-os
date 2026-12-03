@@ -54,6 +54,7 @@ export class ViewsManager {
   private isLocked: boolean = process.env.AKB_E2E_SKIP_LOCK === '1' ? false : true;
   private sniffedStreams: Map<string, SniffedMedia> = new Map();
   private latestSniffedStream: SniffedMedia | null = null;
+  private recentlyCreatedTabs: Map<string, { tab: TabInstance; timestamp: number }> = new Map();
 
   constructor(window: BrowserWindow, profileManager: ProfileManager, store: AppStore) {
     this.window = window;
@@ -403,6 +404,136 @@ export class ViewsManager {
     // to keep CPU cool, eliminate background noise/squeaks, and preserve system resources.
   }
 
+  private handleWindowOpen(
+    details: {
+      url: string;
+      frameName?: string;
+      features?: string;
+      disposition?: string;
+    },
+    wc: any,
+    profileId: string,
+    preloadPath: string
+  ): { action: 'allow' | 'deny'; overrideBrowserWindowOptions?: any } {
+    const targetUrl = (details.url || '').trim();
+    const lowerUrl = targetUrl.toLowerCase();
+    const disposition = details.disposition || 'default';
+    const features = details.features || '';
+
+    // Parse popup window features
+    const widthMatch = features.match(/(?:^|,\s*)(?:width|innerWidth)\s*=\s*(\d+)/i);
+    const heightMatch = features.match(/(?:^|,\s*)(?:height|innerHeight)\s*=\s*(\d+)/i);
+    const parsedWidth = widthMatch ? parseInt(widthMatch[1], 10) : 0;
+    const parsedHeight = heightMatch ? parseInt(heightMatch[1], 10) : 0;
+    const hasDimensions = parsedWidth > 0 || parsedHeight > 0;
+    const isCompactDialog =
+      hasDimensions && (parsedWidth === 0 || parsedWidth <= 950) && (parsedHeight === 0 || parsedHeight <= 900);
+
+    const isBlankOrEmpty = !targetUrl || lowerUrl === 'about:blank' || lowerUrl.startsWith('about:blank');
+
+    const currentUrl = (wc.getURL() || '').toLowerCase();
+    const isCurrentGoogle =
+      currentUrl.includes('google.com') ||
+      currentUrl.includes('about:blank') ||
+      !currentUrl;
+
+    // 3rd party OAuth popups (e.g. Canva / Slack / Spotify Google OAuth popup)
+    const isExternalOAuthFlow =
+      (lowerUrl.includes('/o/oauth2/') || lowerUrl.includes('/gsi/')) && !isCurrentGoogle;
+
+    const isOAuthOrPaymentUrl =
+      isExternalOAuthFlow ||
+      lowerUrl.includes('/oauth') ||
+      lowerUrl.includes('/o/oauth2') ||
+      lowerUrl.includes('/gsi/') ||
+      lowerUrl.includes('/login') ||
+      lowerUrl.includes('/signin') ||
+      lowerUrl.includes('/auth') ||
+      lowerUrl.includes('passkey') ||
+      lowerUrl.includes('accounts.google.com') ||
+      lowerUrl.includes('appleid.apple.com') ||
+      lowerUrl.includes('stripe.com') ||
+      lowerUrl.includes('paypal.com') ||
+      lowerUrl.includes('/checkout') ||
+      lowerUrl.includes('/pay') ||
+      lowerUrl.includes('/billing') ||
+      lowerUrl.includes('square.com') ||
+      lowerUrl.includes('paddle.com') ||
+      lowerUrl.includes('adyen.com') ||
+      lowerUrl.includes('razorpay.com');
+
+    // ONLY allow a separate popup window (action: 'allow') when:
+    // 1) The popup explicitly requires window.opener communication:
+    //    - Third-party OAuth/payment callbacks where disposition === 'new-window' with features specifying compact dialog width/height
+    //    - OR about:blank opened by an OAuth SDK (disposition === 'new-window' or has compact features)
+    const isAllowedPopup =
+      (disposition === 'new-window' && (isCompactDialog || hasDimensions) && isOAuthOrPaymentUrl) ||
+      (isBlankOrEmpty && (disposition === 'new-window' || hasDimensions || features.includes('popup')));
+
+    if (isAllowedPopup) {
+      const dialogWidth = parsedWidth && parsedWidth >= 320 && parsedWidth <= 900 ? parsedWidth : 520;
+      const dialogHeight = parsedHeight && parsedHeight >= 400 && parsedHeight <= 900 ? parsedHeight : 680;
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: dialogWidth,
+          height: dialogHeight,
+          autoHideMenuBar: true,
+          title: isBlankOrEmpty ? 'Authentication' : 'Sign in / Checkout',
+          webPreferences: {
+            session: wc.session,
+            preload: preloadPath,
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            webSecurity: true,
+            allowRunningInsecureContent: false,
+            autoplayPolicy: 'no-user-gesture-required',
+          },
+        },
+      };
+    }
+
+    // If details.url is a hosted cloud app from offline fallback, navigate active tab directly
+    const isHostedCloudApp =
+      lowerUrl.includes('platform.postiz.com') ||
+      lowerUrl.includes('appflowy.com') ||
+      lowerUrl.includes('nocodb.com') ||
+      lowerUrl.includes('aistudio.google.com');
+
+    if (isHostedCloudApp) {
+      this.applyUserAgentForUrl(wc, targetUrl);
+      setImmediate(() => {
+        if (!wc.isDestroyed()) {
+          this.applyUserAgentForUrl(wc, targetUrl);
+          wc.loadURL(targetUrl).catch((err: any) => {
+            console.warn('Failed to load hosted cloud app in active tab:', err?.message || err);
+          });
+        }
+      });
+      return { action: 'deny' };
+    }
+
+    // For ALL standard website popups and target="_blank" links (http:// or https://),
+    // return { action: 'deny' } and immediately open details.url as a new workspace tab
+    // inside the current profile via setImmediate(() => this.createTab(details.url, profileId))
+    // (and notify the renderer tab bar so the new tab appears and activates immediately).
+    if (targetUrl && (targetUrl.startsWith('http://') || targetUrl.startsWith('https://') || targetUrl.startsWith('akb://'))) {
+      setImmediate(() => {
+        this.createTab(details.url, profileId);
+        if (this.window && !this.window.isDestroyed()) {
+          this.window.webContents.send('open-new-tab-requested', {
+            url: targetUrl,
+            profileId,
+          });
+        }
+      });
+      return { action: 'deny' };
+    }
+
+    return { action: 'deny' };
+  }
+
   public getOrCreateSocialView(account: SocialAccount): SocialViewInstance {
     if (this.socialViews.has(account.id)) {
       const existing = this.socialViews.get(account.id)!;
@@ -493,122 +624,10 @@ export class ViewsManager {
     // Attach WebContents event handlers for offline fallback, WebAuthn/Passkey, and navigation
     this.attachCommonWebContentsHandlers(wc);
 
-    wc.setWindowOpenHandler((details: { url: string }) => {
-      const targetUrl = (details.url || '').trim();
-      const lowerUrl = targetUrl.toLowerCase();
+    const socialProfileId = this.getActiveTab()?.profileId || 'boatengkojoalfred';
 
-      // If details.url is about:blank or empty (used by Gmail/Canva JS window.open() before setting location.href), allow it
-      const isBlankOrEmpty = !targetUrl || lowerUrl === 'about:blank' || lowerUrl.startsWith('about:blank');
-      if (isBlankOrEmpty) {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            width: 520,
-            height: 680,
-            autoHideMenuBar: true,
-            title: 'Sign in - Google Accounts',
-            webPreferences: {
-              session: wc.session,
-              preload: preloadPath,
-              nodeIntegration: false,
-              contextIsolation: true,
-              sandbox: true,
-              webSecurity: true,
-              allowRunningInsecureContent: false,
-              autoplayPolicy: 'no-user-gesture-required',
-            },
-          },
-        };
-      }
-
-      const currentUrl = (wc.getURL() || '').toLowerCase();
-      const isCurrentGoogle =
-        currentUrl.includes('google.com') ||
-        currentUrl.includes('about:blank') ||
-        !currentUrl;
-
-      // 3rd party OAuth popups (e.g. Canva / Slack / Spotify Google OAuth popup)
-      const isExternalOAuthFlow =
-        (lowerUrl.includes('/o/oauth2/') || lowerUrl.includes('/gsi/')) && !isCurrentGoogle;
-
-      // If details.url is accounts.google.com, myaccount.google.com, or mail.google.com, immediately call wc.loadURL in active tab
-      const isDirectGoogleNav =
-        lowerUrl.includes('accounts.google.com') ||
-        lowerUrl.includes('myaccount.google.com') ||
-        lowerUrl.includes('mail.google.com') ||
-        lowerUrl.includes('accounts.youtube.com') ||
-        lowerUrl.includes('google.com/signin');
-
-      if (isDirectGoogleNav && !isExternalOAuthFlow) {
-        this.applyUserAgentForUrl(wc, targetUrl);
-        setImmediate(() => {
-          if (!wc.isDestroyed()) {
-            this.applyUserAgentForUrl(wc, targetUrl);
-            wc.loadURL(targetUrl).catch((err: any) => {
-              console.warn('Failed to load Google URL in active tab:', err?.message || err);
-            });
-          }
-        });
-        return { action: 'deny' };
-      }
-
-      // If details.url is a hosted cloud app from offline fallback, navigate active tab directly
-      const isHostedCloudApp =
-        lowerUrl.includes('platform.postiz.com') ||
-        lowerUrl.includes('appflowy.com') ||
-        lowerUrl.includes('nocodb.com') ||
-        lowerUrl.includes('aistudio.google.com');
-
-      if (isHostedCloudApp) {
-        this.applyUserAgentForUrl(wc, targetUrl);
-        setImmediate(() => {
-          if (!wc.isDestroyed()) {
-            this.applyUserAgentForUrl(wc, targetUrl);
-            wc.loadURL(targetUrl).catch((err: any) => {
-              console.warn('Failed to load hosted cloud app in active tab:', err?.message || err);
-            });
-          }
-        });
-        return { action: 'deny' };
-      }
-
-      const isOAuth =
-        isExternalOAuthFlow ||
-        lowerUrl.includes('/oauth') ||
-        lowerUrl.includes('/login') ||
-        lowerUrl.includes('/signin') ||
-        lowerUrl.includes('/auth') ||
-        lowerUrl.includes('passkey');
-
-      if (isOAuth) {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            width: 520,
-            height: 680,
-            autoHideMenuBar: true,
-            title: 'Sign in - Google Accounts',
-            webPreferences: {
-              session: wc.session,
-              preload: preloadPath,
-              nodeIntegration: false,
-              contextIsolation: true,
-              sandbox: true,
-              webSecurity: true,
-              allowRunningInsecureContent: false,
-              autoplayPolicy: 'no-user-gesture-required',
-            },
-          },
-        };
-      }
-
-      if (this.window && !this.window.isDestroyed()) {
-        this.window.webContents.send('open-new-tab-requested', {
-          url: targetUrl,
-          profileId: 'boatengkojoalfred',
-        });
-      }
-      return { action: 'deny' };
+    wc.setWindowOpenHandler((details: any) => {
+      return this.handleWindowOpen(details, wc, socialProfileId, preloadPath);
     });
 
     wc.on('did-create-window', (childWindow: BrowserWindow) => {
@@ -631,7 +650,7 @@ export class ViewsManager {
         this.applyUserAgentForUrl(childWc, navUrl);
       });
 
-      childWc.setWindowOpenHandler((childDetails: { url: string }) => {
+      childWc.setWindowOpenHandler((childDetails: any) => {
         const childTargetUrl = (childDetails.url || '').trim();
         const childLower = childTargetUrl.toLowerCase();
         if (
@@ -652,7 +671,16 @@ export class ViewsManager {
         if (!childTargetUrl || childLower === 'about:blank' || childLower.startsWith('about:blank')) {
           return { action: 'allow' };
         }
-        return { action: 'allow' };
+        setImmediate(() => {
+          this.createTab(childTargetUrl, socialProfileId);
+          if (this.window && !this.window.isDestroyed()) {
+            this.window.webContents.send('open-new-tab-requested', {
+              url: childTargetUrl,
+              profileId: socialProfileId,
+            });
+          }
+        });
+        return { action: 'deny' };
       });
 
       this.attachCommonWebContentsHandlers(childWc);
@@ -726,25 +754,34 @@ export class ViewsManager {
   public activateSocialAccount(accountId: string) {
     if (this.isLocked) return;
 
-    const sv = this.socialViews.get(accountId);
+    const normalizedTarget = accountId.replace(/^(?:persist:)?social[-_]/, '').trim();
+    let resolvedId = accountId;
+    let sv = this.socialViews.get(resolvedId);
     if (!sv) {
       const accounts = this.store.getSocialAccounts();
-      const target = accounts.find((a) => a.id === accountId);
+      const target = accounts.find(
+        (a) => a.id === accountId || a.id.replace(/^(?:persist:)?social[-_]/, '').trim() === normalizedTarget
+      );
       if (target) {
-        this.getOrCreateSocialView(target);
+        resolvedId = target.id;
+        sv = this.socialViews.get(resolvedId) || this.getOrCreateSocialView(target);
       } else {
         return;
       }
     }
 
     this.isHomeDashboard = false;
+    this.isOverlayActive = false;
     this.activeTabId = null;
-    this.activeSocialAccountId = accountId;
+    this.activeSocialAccountId = resolvedId;
 
     this.updateViewBounds();
 
     if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('active-social-account-changed', accountId);
+      if (this.window.isMinimized()) this.window.restore();
+      this.window.show();
+      this.window.focus();
+      this.window.webContents.send('active-social-account-changed', resolvedId);
       this.window.webContents.send('active-tab-changed', null);
     }
   }
@@ -773,7 +810,34 @@ export class ViewsManager {
     }
   }
 
-  public createTab(profileId: string, url: string = 'https://www.google.com'): TabInstance {
+  public createTab(profileIdOrUrl: string, urlOrProfileId: string = 'https://www.google.com'): TabInstance {
+    let profileId: string;
+    let url: string;
+
+    if (
+      profileIdOrUrl &&
+      (profileIdOrUrl.startsWith('http://') ||
+        profileIdOrUrl.startsWith('https://') ||
+        profileIdOrUrl.startsWith('about:') ||
+        profileIdOrUrl.startsWith('akb://') ||
+        profileIdOrUrl.includes('://'))
+    ) {
+      url = profileIdOrUrl;
+      profileId = urlOrProfileId || this.getActiveTab()?.profileId || 'boatengkojoalfred';
+    } else {
+      profileId = profileIdOrUrl || this.getActiveTab()?.profileId || 'boatengkojoalfred';
+      url = urlOrProfileId || 'https://www.google.com';
+    }
+
+    const recentKey = `${profileId}:::${url}`;
+    const recent = this.recentlyCreatedTabs.get(recentKey);
+    const now = Date.now();
+    if (recent && now - recent.timestamp < 1500 && !recent.tab.view.webContents.isDestroyed()) {
+      this.recentlyCreatedTabs.delete(recentKey);
+      this.activateTab(recent.tab.id);
+      return recent.tab;
+    }
+
     const tabId = 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
     const session = this.profileManager.getSession(profileId);
     const preloadPath = path.join(__dirname, 'view-preload.js');
@@ -921,122 +985,8 @@ export class ViewsManager {
     this.attachCommonWebContentsHandlers(wc, tabInstance);
 
     // Handle new windows: allow Google Passkey / OAuth popups natively, open other windows in AKB Studio tabs
-    wc.setWindowOpenHandler((details: { url: string }) => {
-      const targetUrl = (details.url || '').trim();
-      const lowerUrl = targetUrl.toLowerCase();
-
-      // If details.url is about:blank or empty (used by Gmail/Canva JS window.open() before setting location.href), allow it
-      const isBlankOrEmpty = !targetUrl || lowerUrl === 'about:blank' || lowerUrl.startsWith('about:blank');
-      if (isBlankOrEmpty) {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            width: 520,
-            height: 680,
-            autoHideMenuBar: true,
-            title: 'Sign in - Google Accounts',
-            webPreferences: {
-              session: wc.session,
-              preload: preloadPath,
-              nodeIntegration: false,
-              contextIsolation: true,
-              sandbox: true,
-              webSecurity: true,
-              allowRunningInsecureContent: false,
-              autoplayPolicy: 'no-user-gesture-required',
-            },
-          },
-        };
-      }
-
-      const currentUrl = (wc.getURL() || '').toLowerCase();
-      const isCurrentGoogle =
-        currentUrl.includes('google.com') ||
-        currentUrl.includes('about:blank') ||
-        !currentUrl;
-
-      // 3rd party OAuth popups (e.g. Canva / Slack / Spotify Google OAuth popup)
-      const isExternalOAuthFlow =
-        (lowerUrl.includes('/o/oauth2/') || lowerUrl.includes('/gsi/')) && !isCurrentGoogle;
-
-      // If details.url is accounts.google.com, myaccount.google.com, or mail.google.com, immediately call wc.loadURL in active tab
-      const isDirectGoogleNav =
-        lowerUrl.includes('accounts.google.com') ||
-        lowerUrl.includes('myaccount.google.com') ||
-        lowerUrl.includes('mail.google.com') ||
-        lowerUrl.includes('accounts.youtube.com') ||
-        lowerUrl.includes('google.com/signin');
-
-      if (isDirectGoogleNav && !isExternalOAuthFlow) {
-        this.applyUserAgentForUrl(wc, targetUrl);
-        setImmediate(() => {
-          if (!wc.isDestroyed()) {
-            this.applyUserAgentForUrl(wc, targetUrl);
-            wc.loadURL(targetUrl).catch((err: any) => {
-              console.warn('Failed to load Google URL in active tab:', err?.message || err);
-            });
-          }
-        });
-        return { action: 'deny' };
-      }
-
-      // If details.url is a hosted cloud app from offline fallback, navigate active tab directly
-      const isHostedCloudApp =
-        lowerUrl.includes('platform.postiz.com') ||
-        lowerUrl.includes('appflowy.com') ||
-        lowerUrl.includes('nocodb.com') ||
-        lowerUrl.includes('aistudio.google.com');
-
-      if (isHostedCloudApp) {
-        this.applyUserAgentForUrl(wc, targetUrl);
-        setImmediate(() => {
-          if (!wc.isDestroyed()) {
-            this.applyUserAgentForUrl(wc, targetUrl);
-            wc.loadURL(targetUrl).catch((err: any) => {
-              console.warn('Failed to load hosted cloud app in active tab:', err?.message || err);
-            });
-          }
-        });
-        return { action: 'deny' };
-      }
-
-      const isOAuth =
-        isExternalOAuthFlow ||
-        lowerUrl.includes('/oauth') ||
-        lowerUrl.includes('/login') ||
-        lowerUrl.includes('/signin') ||
-        lowerUrl.includes('/auth') ||
-        lowerUrl.includes('passkey');
-
-      if (isOAuth) {
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            width: 520,
-            height: 680,
-            autoHideMenuBar: true,
-            title: 'Sign in - Google Accounts',
-            webPreferences: {
-              session: wc.session,
-              preload: preloadPath,
-              nodeIntegration: false,
-              contextIsolation: true,
-              sandbox: true,
-              webSecurity: true,
-              allowRunningInsecureContent: false,
-              autoplayPolicy: 'no-user-gesture-required',
-            },
-          },
-        };
-      }
-
-      if (this.window && !this.window.isDestroyed()) {
-        this.window.webContents.send('open-new-tab-requested', {
-          url: targetUrl,
-          profileId: tabInstance.profileId,
-        });
-      }
-      return { action: 'deny' };
+    wc.setWindowOpenHandler((details: any) => {
+      return this.handleWindowOpen(details, wc, tabInstance.profileId, preloadPath);
     });
 
     wc.on('did-create-window', (childWindow: BrowserWindow) => {
@@ -1059,7 +1009,7 @@ export class ViewsManager {
         this.applyUserAgentForUrl(childWc, navUrl);
       });
 
-      childWc.setWindowOpenHandler((childDetails: { url: string }) => {
+      childWc.setWindowOpenHandler((childDetails: any) => {
         const childTargetUrl = (childDetails.url || '').trim();
         const childLower = childTargetUrl.toLowerCase();
         if (
@@ -1080,7 +1030,16 @@ export class ViewsManager {
         if (!childTargetUrl || childLower === 'about:blank' || childLower.startsWith('about:blank')) {
           return { action: 'allow' };
         }
-        return { action: 'allow' };
+        setImmediate(() => {
+          this.createTab(childTargetUrl, tabInstance.profileId);
+          if (this.window && !this.window.isDestroyed()) {
+            this.window.webContents.send('open-new-tab-requested', {
+              url: childTargetUrl,
+              profileId: tabInstance.profileId,
+            });
+          }
+        });
+        return { action: 'deny' };
       });
 
       this.attachCommonWebContentsHandlers(childWc);
@@ -1168,6 +1127,13 @@ export class ViewsManager {
       wc.loadURL(targetUrl).catch((err: any) => {
         console.warn(`Initial URL load catch for ${targetUrl}:`, err?.message || err);
       });
+    }
+
+    this.recentlyCreatedTabs.set(recentKey, { tab: tabInstance, timestamp: now });
+    for (const [key, val] of this.recentlyCreatedTabs.entries()) {
+      if (now - val.timestamp > 3000) {
+        this.recentlyCreatedTabs.delete(key);
+      }
     }
 
     return tabInstance;
@@ -1840,7 +1806,7 @@ export class ViewsManager {
       }
 
       const [winWidth, winHeight] = this.window.getContentSize();
-      let topBarHeight = this.isBookmarksBarVisible ? 114 : 78;
+      let topBarHeight = (this.isBookmarksBarVisible ? 114 : 78) + 40;
 
       // Temporarily shift WebContentsView down (+210px) when Ad & Tracker Shield popover is open
       // so the popover is never clipped or blocked by the web page

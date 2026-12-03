@@ -374,7 +374,32 @@ export const VoiceStudioIcon: React.FC<IconProps> = ({ className = 'w-5 h-5', st
   </svg>
 );
 
-// 19. OpenSourceHub: Crisp isometric cube modular hub
+// 19.5 Studio Sheets: Spreadsheet icon — emerald gradient grid
+export const StudioSheetsIcon: React.FC<IconProps> = ({ className = 'w-5 h-5', style }) => (
+  <svg className={className} style={style} viewBox="0 0 48 48" fill="none">
+    <defs>
+      <linearGradient id="sheetsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#34D399" />
+        <stop offset="100%" stopColor="#059669" />
+      </linearGradient>
+    </defs>
+    <rect width="44" height="44" x="2" y="2" rx="11" fill="url(#sheetsGrad)" />
+    {/* Grid lines */}
+    <line x1="10" y1="18" x2="38" y2="18" stroke="#FFFFFF" strokeWidth="2" strokeOpacity="0.6" />
+    <line x1="10" y1="27" x2="38" y2="27" stroke="#FFFFFF" strokeWidth="2" strokeOpacity="0.6" />
+    <line x1="10" y1="36" x2="38" y2="36" stroke="#FFFFFF" strokeWidth="2" strokeOpacity="0.6" />
+    <line x1="22" y1="11" x2="22" y2="38" stroke="#FFFFFF" strokeWidth="2" strokeOpacity="0.6" />
+    {/* SUM formula bar */}
+    <rect x="10" y="11" width="28" height="6" rx="2" fill="#FFFFFF" fillOpacity="0.3" />
+    <text x="12" y="17" fill="#FFFFFF" fontSize="5" fontFamily="monospace" fontWeight="bold">=SUM(A1:B3)</text>
+    {/* Data cells */}
+    <rect x="23" y="19" width="7" height="7" rx="1" fill="#FFFFFF" fillOpacity="0.25" />
+    <rect x="10" y="28" width="7" height="7" rx="1" fill="#FFFFFF" fillOpacity="0.25" />
+    <rect x="31" y="28" width="7" height="7" rx="1" fill="#FFFFFF" fillOpacity="0.4" />
+  </svg>
+);
+
+// 20. OpenSourceHub: Crisp isometric cube modular hub
 export const OpenSourceHubIcon: React.FC<IconProps> = ({ className = 'w-5 h-5', style }) => (
   <svg className={className} style={style} viewBox="0 0 48 48" fill="none">
     <defs>

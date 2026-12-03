@@ -7,7 +7,7 @@ import { globalAdBlocker } from './adblocker';
 
 export function getModernUserAgent(urlOrHost?: string): string {
   const isAccounts = urlOrHost ? isAccountsGoogle(urlOrHost) : false;
-  const chromeVer = isAccounts ? (process.versions.chrome || '126.0.6478.234') : '134.0.0.0';
+  const chromeVer = '134.0.0.0';
   if (process.platform === 'win32') {
     return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`;
   }
@@ -124,7 +124,7 @@ export class ProfileManager {
       const rawUa = requestHeaders['User-Agent'] || targetUa;
       const currentUa = rawUa.includes('iPhone') ? targetUa : (isAccounts ? rawUa : targetUa);
       requestHeaders['User-Agent'] = sanitizeUserAgent(currentUa);
-      requestHeaders['sec-ch-ua'] = isAccounts ? nativeSecChUa : modernSecChUa;
+      requestHeaders['sec-ch-ua'] = modernSecChUa;
       requestHeaders['sec-ch-ua-mobile'] = '?0';
       requestHeaders['sec-ch-ua-platform'] = secChUaPlatform;
       callback({ requestHeaders });
